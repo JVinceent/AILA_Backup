@@ -32,13 +32,18 @@ const SUPPORTED_LANGUAGES: Record<string, string> = {
   ms: "Malay",
 };
 
-/** Jurisdiction → likely language mapping (fast path before detection) */
+/**
+ * Jurisdiction → likely language mapping (fast path before detection).
+ * Keys must match economy.ts's canonical UN economy name exactly
+ * (CANONICAL_ECONOMIES / normalizeEconomy), not the common name —
+ * e.g. "Viet Nam" (two words), not "Vietnam".
+ */
 const JURISDICTION_LANG: Record<string, string> = {
-  Thailand:    "th",
-  Indonesia:   "id",
-  Vietnam:     "vi",
-  China:       "zh",
-  Malaysia:    "ms", // Malaysia often publishes in both EN and MS
+  Thailand:     "th",
+  Indonesia:    "id",
+  "Viet Nam":   "vi",
+  China:        "zh",
+  Malaysia:     "ms", // Malaysia often publishes in both EN and MS
 };
 
 /** Min text length to bother translating */

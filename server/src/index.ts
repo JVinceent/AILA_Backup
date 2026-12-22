@@ -17,7 +17,7 @@ import { initDb, upsertSources, dbStats, loadClauses,
 import { extractSource, extractorEnabled, extractAll, batchStatus, extractZone1 } from "./extract.js";
 import { analyzeDocument } from "./engine.js";
 import { processUpload } from "./upload.js";
-import { clausesCsv, round1Csv, round1Json, listColumns, DEFAULT_COLUMNS, exportCsv, exportJson } from "./export.js";
+import { clausesCsv, round1Csv, round1Json, listColumns, DEFAULT_COLUMNS, exportCsv, exportJson, scanCsv } from "./export.js";
 import { normalizeEconomy } from "./economy.js";
 import { costStatus } from "./cost.js";
 import { classifyAuthority } from "./authority.js";
@@ -649,6 +649,18 @@ app.get("/scan", async (req, res) => {
     return acc;
   }, {});
   res.json({ total: entries.length, summary, entries });
+});
+
+/** GET /export/scan.csv — crawl/link-health status for every tracked source, as CSV. */
+app.get("/export/scan.csv", async (req, res) => {
+  let sources = loadSources();
+  const region = (req.query.region as string | undefined)?.toLowerCase();
+  if (region) sources = sources.filter((s) => s.region.toLowerCase() === region);
+  const entries = await scanAll(sources);
+  const csv = scanCsv(entries);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="aila-crawl-status-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send("﻿" + csv);
 });
 
 /** GET /resolve/:id — find a working replacement URL for one source. */

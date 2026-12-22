@@ -23,7 +23,7 @@ try {
   }
 } catch { /* no .env */ }
 
-const { initDb, validationStats, loadValidations } = await import("../src/db.js");
+const { initDb, validationStats, loadValidations, deleteValidations } = await import("../src/db.js");
 const { validateSeedRow } = await import("../src/validate.js");
 
 const args = process.argv.slice(2);
@@ -77,13 +77,19 @@ let seeds: SeedRow[];
 if (fillMode) {
   // Build seeds from the blank/flagged rows already in the validations table.
   let blanks = (await loadValidations({ economy: onlyEconomy })).filter((v) => !v.verbatim && (v.lawName || v.sourceUrl) && v.indicatorId);
-  seeds = blanks.slice(0, limit).map((v, i) => ({
+  blanks = blanks.slice(0, limit);
+  // Delete the exact rows being replaced by their own id first — relying on
+  // Location Reference (dbRow) matching alone would leave the stale blank row
+  // behind whenever that column is empty/ambiguous in the source CSV.
+  const idsToReplace = blanks.map((v) => v.id).filter((id): id is string => !!id);
+  if (idsToReplace.length) await deleteValidations(idsToReplace);
+  seeds = blanks.map((v, i) => ({
     dbRow: v.dbRow ?? i + 1, economy: v.economy, lawName: v.lawName, lawNumber: v.lawNumber,
     indicators: v.indicatorId ? [v.indicatorId] : undefined,
     context: [v.articleSection, v.mappingRationale, v.notes].filter(Boolean).join(" · ").slice(0, 400) || undefined,
     seedUrl: v.sourceUrl,
   }));
-  console.log(`\nAILA v5 — filling ${seeds.length} blank rows via bot-bypass\n${"=".repeat(64)}`);
+  console.log(`\nAILA v5 — filling ${seeds.length} blank rows via bot-bypass (replacing ${idsToReplace.length} in place)\n${"=".repeat(64)}`);
 } else {
   const path = resolve(file!);
   const raw = readFileSync(path, "utf-8");

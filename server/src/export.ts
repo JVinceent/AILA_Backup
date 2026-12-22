@@ -5,6 +5,8 @@
 import { loadClauses, loadValidations, REVIEW_THRESHOLD, type StoredClause, type ValidationRow } from "./db.js";
 import { findIndicator, findPillarIdByName, pillarName } from "./indicators.js";
 import { computeGroupAScore, computeGroupBScore } from "./rawScore.js";
+import type { ScanEntry } from "./scanner.js";
+import { classifyAuthority } from "./authority.js";
 
 /** RFC-4180 field escaping: quote when the value contains a comma, quote, or newline. */
 function esc(v: unknown): string {
@@ -357,4 +359,21 @@ export async function clausesCsv(filter: { jurisdiction?: string; type?: string;
 /** Build the Round-1 submission CSV — exact 13-column ESCAP template (= DEFAULT_COLUMNS). */
 export async function round1Csv(filter: { economy?: string; indicator?: string; tag?: string } = {}): Promise<string> {
   return exportCsv({ source: "validations", filter });
+}
+
+// ── crawl/link-health export ───────────────────────────────────────────────
+// "What AILA crawled" — raw scan status per source, independent of whether
+// extraction/validation ever succeeded on it. Source Tier reuses the same
+// primary/secondary classification shown as the "✓ primary" badge elsewhere.
+
+const SCAN_COLUMNS = ["Jurisdiction", "Instrument", "URL", "Source Tier", "Health", "HTTP Status", "Note"];
+
+/** Build a CSV of crawl/link-health results (from scanner.ts's scanAll()). */
+export function scanCsv(entries: ScanEntry[]): string {
+  const lines = [SCAN_COLUMNS.join(",")];
+  for (const e of entries) {
+    const tier = classifyAuthority(e.url).tier;
+    lines.push([e.jurisdiction, e.instrument, e.url, tier, e.health, e.status, e.note ?? ""].map(esc).join(","));
+  }
+  return lines.join("\r\n");
 }

@@ -385,6 +385,14 @@ export async function saveValidations(rows: ValidationRow[], replaceDbRow?: stri
   if (stmts.length) await db.batch(stmts, "write");
 }
 
+/** Delete specific validation rows by id — lets callers replace a row in place
+ * without depending on Location Reference (db_row) being populated/unique. */
+export async function deleteValidations(ids: string[]): Promise<void> {
+  const clean = ids.filter(Boolean);
+  if (!clean.length) return;
+  await db.execute({ sql: `DELETE FROM validations WHERE id IN (${clean.map(() => "?").join(",")})`, args: clean });
+}
+
 function hydrateValidation(row: any): ValidationRow {
   return {
     id: row.id, dbRow: row.db_row ?? undefined, economy: row.economy,
