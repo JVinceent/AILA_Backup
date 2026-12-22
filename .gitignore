@@ -1,6 +1,18 @@
+# dependencies and build output
 node_modules
-.env.local
 dist
+
+# local env / secrets
+.env
+.env.local
+server/.env
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+
+# backend runtime data (aila.db itself IS tracked: the Docker image ships it)
 server/data/cache/
-server/data/aila.db-wal
-server/data/aila.db-shm
+server/data/exports/
+*.db-wal
+*.db-shm
