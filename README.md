@@ -18,7 +18,7 @@ AILA is an **autonomous legal validation & evidence-extraction engine**. Given t
 
 ### 2. Install
 ```bash
-git clone <repo> && cd "AILA---Artificial-Intelligence-for-Legal-Analysis"
+git clone <repo-url> && cd <repo-folder>
 npm install                    # frontend deps
 npm --prefix server install    # backend deps
 ```
@@ -88,8 +88,36 @@ npm run eval:extract  # extraction accuracy: indicator F1, field accuracy, Cohen
 See [`docs/AILA-v5-methodology.md`](docs/AILA-v5-methodology.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Project layout
-- `src/app/App.tsx` — main UI (graph, globe, assistant, digital twin, document archive)
-- `server/src/` — `validate.ts` (v5 engine), `extract.ts` (clauses), `export.ts` (CSV/JSON), `ocr.ts`, `scraper.ts`, `websearch.ts`, `authority.ts`, `indicators.ts`, `rag.ts`, `db.ts`
-- `server/eval/` — accuracy harnesses + gold sets
+```
+src/
+  main.tsx                 entry point — renders app/App.tsx
+  app/
+    App.tsx                shell: top nav + view switching
+    views/                 one file per screen: AnswerPage (Consultation), SimulationSandbox
+                           (digital twin), SMEAssistant, DiffEngine, MemoryLayer (Document
+                           Archive), CountriesView, APIView, SettingsView, CrawlerGraphLoader
+    graph/                 RegulatoryGraph (2D canvas), GlobeView (3D, lazy-loaded),
+                           IntelligenceDrawer (node detail), layout.ts (force layout + drawing)
+    components/            TopNav, ColumnPickerModal, Field
+    lib/                   api.ts (backend URL), colors, format, download, useIsMobile
+    types.ts, constants.ts shared types and static data
+  styles/                  Tailwind v4 + theme
+server/
+  src/                     Express API — index.ts (routes), validate.ts (v5 engine), extract.ts
+                           (clauses), export.ts (CSV/JSON), rag.ts, ocr.ts, scraper.ts,
+                           scanner.ts, websearch.ts, authority.ts, indicators.ts,
+                           criteriaTable.ts + rawScore.ts (RDTII scoring), db.ts (SQLite)
+  scripts/                 ingest-round1, load-seed, seed-demo-diff
+  eval/                    accuracy harnesses, gold sets and seed batches
+  sources/                 curated regulation source lists (markdown)
+  data/aila.db             seeded SQLite corpus (tracked — the Docker image ships it)
+docs/                      ARCHITECTURE, AILA-v5-methodology, pitch-deck
+```
+
+## Deploy
+- **Frontend → Vercel** (`vercel.json`): `npm install && npm run build`, serves `dist/`. Set `VITE_AILA_API_BASE_URL` to the backend URL. `.vercelignore` keeps `server/` out of the upload.
+- **Backend → Render** (`render.yaml`, `server/Dockerfile`): Docker image runs `npm start` via `tsx`; set `GEMINI_API_KEY` (and optionally `TAVILY_API_KEY`) in the Render dashboard. Health check: `/health`.
+
+Extra exports: `/export/scan.csv` — crawl / link-health status for every tracked source (`?region=` to filter).
 
 > **Note:** `GEMINI_API_KEY` / `TAVILY_API_KEY` live only in the gitignored `server/.env`. Never commit real keys.
