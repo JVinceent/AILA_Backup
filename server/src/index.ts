@@ -702,7 +702,8 @@ app.post("/upload", upload.single("file"), async (req, res) => {
     logActivity("ingest", `Uploaded ${f.originalname} → ${result?.clauses?.length ?? 0} clause(s) indexed`);
     res.json(result);
   } catch (err) {
-    res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+    console.error(`[upload] "${f.originalname}" failed:`, err instanceof Error ? err.stack ?? err.message : err);
+    res.status(502).json({ error: "upload_failed" });
   }
 });
 
