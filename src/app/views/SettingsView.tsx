@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Settings } from "lucide-react";
 
 export function SettingsView() {
-  const [vals,setVals]=useState({aiModel:"claude-sonnet-4-6",crawlInterval:"6h",notifications:true,memoryAuto:true,semanticDiff:true});
+  const [vals,setVals]=useState({aiModel:"gemini-2.5-flash",crawlInterval:"6h",notifications:true,memoryAuto:true,semanticDiff:true});
   const toggle=(k:keyof typeof vals)=>setVals(v=>({...v,[k]:!v[k]}));
 
   return (
@@ -14,7 +14,7 @@ export function SettingsView() {
       <div className="space-y-4">
         {[
           {title:"AI Engine",items:[
-            {l:"Model",v:<select value={vals.aiModel} onChange={e=>setVals(v=>({...v,aiModel:e.target.value}))} className="rounded px-2 py-1 text-xs outline-none" style={{background:"#0F1522",border:"1px solid rgba(255,255,255,0.12)",color:"#C4CCD9"}}><option value="claude-sonnet-4-6">Claude Sonnet 4.6</option><option value="claude-opus-4-7">Claude Opus 4.7</option></select>},
+            {l:"Model",v:<select value={vals.aiModel} onChange={e=>setVals(v=>({...v,aiModel:e.target.value}))} className="rounded px-2 py-1 text-xs outline-none" style={{background:"#0F1522",border:"1px solid rgba(255,255,255,0.12)",color:"#C4CCD9"}}><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.0-flash">Gemini 2.0 Flash</option></select>},
             {l:"Semantic Diff Engine",v:<button onClick={()=>toggle("semanticDiff")} className="w-9 h-5 rounded-full transition-colors relative" style={{background:vals.semanticDiff?"#2563EB":"#E2E8F0"}}><span className="absolute top-0.5 w-4 h-4 rounded-full transition-all" style={{background:"#0B0F17",left:vals.semanticDiff?"calc(100% - 18px)":"2px"}}/></button>},
           ]},
           {title:"Crawler Settings",items:[
