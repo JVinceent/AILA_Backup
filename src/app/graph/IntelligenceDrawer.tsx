@@ -4,6 +4,7 @@ import { GitBranch, X, Brain, Radio, Link, FileText, Download } from "lucide-rea
 import { COUNTRY_DATA, NAVY } from "../constants";
 import { h2r } from "../lib/colors";
 import type { Clause, GNode } from "../types";
+import { API_BASE } from "../lib/api";
 
 export type AIClass = { rdtii?:Array<{code:string;name:string}>; pillars:string[]; policyFocus:string[]; coverage:string; rationale:string; model:string };
 
@@ -27,7 +28,7 @@ export function IntelligenceDrawer({node,onClose,side="right"}:{node:GNode;onClo
   const [engErr,setEngErr]=useState("");
 
   const reclassify=async()=>{
-    const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base=API_BASE;
     if(!base){ setAiState("error"); setAiErr("Backend not configured"); return; }
     setAiState("loading"); setAiErr("");
     try{
@@ -39,7 +40,7 @@ export function IntelligenceDrawer({node,onClose,side="right"}:{node:GNode;onClo
   };
 
   const extractClauses=async()=>{
-    const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base=API_BASE;
     if(!base||!node.url){ setClState("error"); setClErr("Backend not configured"); return; }
     setClState("loading"); setClErr("");
     try{
@@ -50,7 +51,7 @@ export function IntelligenceDrawer({node,onClose,side="right"}:{node:GNode;onClo
   };
 
   const checkDiff=async()=>{
-    const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base=API_BASE;
     if(!base||!node.url){ setDfState("error"); setDfErr("Backend not configured"); return; }
     setDfState("loading"); setDfErr("");
     try{
@@ -61,7 +62,7 @@ export function IntelligenceDrawer({node,onClose,side="right"}:{node:GNode;onClo
   };
 
   const runEngine=async()=>{
-    const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base=API_BASE;
     if(!base||!node.url){ setEngState("error"); setEngErr("Backend not configured"); return; }
     setEngState("loading"); setEngErr("");
     try{

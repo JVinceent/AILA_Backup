@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { COUNTRY_DATA } from "../constants";
 import { applyForces, drawGraph, graphFromApi } from "./layout";
 import type { ApiGraph, Clause, GEdge, GNode, ProjNode } from "../types";
+import { API_BASE } from "../lib/api";
 
 export type DemoStep = "crawler" | "ocr" | "translation" | "versioning";
 
@@ -94,7 +95,7 @@ export function RegulatoryGraph({
   },[]);
 
   useEffect(()=>{
-    const base = (import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base = API_BASE;
     if (!base) { setLoadState("error"); return; }
     let cancelled = false;
     setLoadState("loading");

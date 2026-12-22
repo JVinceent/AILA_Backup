@@ -3,6 +3,7 @@ import { GitBranch, Brain, Download } from "lucide-react";
 import { COUNTRY_DATA } from "../constants";
 import { buildBriefMarkdown, downloadTextFile } from "../lib/download";
 import type { AseanCountryKey, TransferRule } from "../types";
+import { API_BASE } from "../lib/api";
 
 export const ASEAN_TRANSFER_RULES: TransferRule[] = [
   {
@@ -71,7 +72,7 @@ export function DiffEngine() {
   const runQuery=()=>{
     setRunning(true);
     setReady(false);
-    const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base=API_BASE;
     const done=(rules?:TransferRule[])=>{ if(rules&&rules.length) setAllRules(rules); setRunning(false); setReady(true); };
     if(!base){ setTimeout(()=>done(),900); return; }
     // Real backend: derive the comparison live from the validated + clause corpus.

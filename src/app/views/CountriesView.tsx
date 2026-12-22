@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { Globe } from "lucide-react";
 import { flagFor } from "../lib/format";
+import { API_BASE } from "../lib/api";
 
 export function CountriesView() {
-  const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+  const base=API_BASE;
   const [countries,setCountries]=useState<any[]>([]);
   useEffect(()=>{ if(base) fetch(`${base}/countries`).then(r=>r.json()).then(d=>setCountries(Array.isArray(d?.countries)?d.countries:[])).catch(()=>{}); },[base]);
   const maxReg=Math.max(1,...countries.map(c=>c.regulations));

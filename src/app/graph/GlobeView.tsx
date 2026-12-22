@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Globe from "react-globe.gl";
 import * as THREE from "three";
+import { API_BASE } from "../lib/api";
 
 // Country / body centroids (lat,lng). Global bodies placed at their HQ cities.
 const CENTROIDS: Record<string, { lat: number; lng: number; flag: string }> = {
@@ -71,7 +72,7 @@ export default function GlobeView({ onSelect, dimmed }: Props) {
 
   // real /graph data → markers + arcs
   useEffect(() => {
-    const base = (import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base = API_BASE;
     if (!base) { setState("error"); return; }
     fetch(`${base}/graph`).then((r) => r.json()).then((g: { nodes: ApiNode[] }) => {
       const all = g.nodes ?? [];

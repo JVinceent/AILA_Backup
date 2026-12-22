@@ -4,6 +4,7 @@ import { FlaskConical, Globe, MessageSquare, ChevronRight, Link, FileText, Scale
 import { downloadTextFile } from "../lib/download";
 import { useIsMobile } from "../lib/useIsMobile";
 import type { RagResult, RichResponse, TransferRule } from "../types";
+import { API_BASE } from "../lib/api";
 
 export const SME_RICH_RESPONSE: RichResponse = {
   summary: "Yes — you can store Filipino users’ health data on AWS Singapore, but only under strict compliance conditions. The Philippine Data Privacy Act classifies health data as sensitive personal information, making cross-border storage permissible only with strong safeguards.",
@@ -126,7 +127,7 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
   // Live regional comparison (derived from the DB via /transfer-rules).
   const [regionRules,setRegionRules]=useState<TransferRule[]>([]);
   useEffect(()=>{
-    const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+    const base=API_BASE;
     if(!base) return;
     fetch(`${base}/transfer-rules`).then(x=>x.json())
       .then(d=>setRegionRules(Array.isArray(d?.rules)?d.rules:[])).catch(()=>{});

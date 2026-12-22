@@ -3,6 +3,7 @@ import { FlaskConical, Globe, MessageSquare, Brain, ChevronRight, Send, FileText
 import { NAVY, VERDICT_STYLE } from "../constants";
 import type { RagResult, RichResponse, SimResult } from "../types";
 import { CrawlerGraphLoader } from "./CrawlerGraphLoader";
+import { API_BASE } from "../lib/api";
 
 export type ArticleSnippet = { id:string; question:string; summary:string; verdict?:string; confidence?:number; sourcesAdded?:number };
 
@@ -13,7 +14,7 @@ export const INIT_MSGS: ChatMsg[] = [
 ];
 
 export function SMEAssistant({ onAsk, conversationId, setConversationId, seedQuestion, onSeedConsumed, onOpenSim }: { onAsk: (q: string, result: RagResult|null) => void; conversationId: string|null; setConversationId: (id:string|null)=>void; seedQuestion?:string|null; onSeedConsumed?:()=>void; onOpenSim?:(text:string)=>void }) {
-  const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+  const base=API_BASE;
   const [msgs,setMsgs]=useState<ChatMsg[]>(INIT_MSGS);
   const [input,setInput]=useState("");
   const [pending,setPending]=useState(false);

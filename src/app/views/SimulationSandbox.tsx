@@ -6,11 +6,12 @@ import { h2r } from "../lib/colors";
 import { useIsMobile } from "../lib/useIsMobile";
 import type { SimResult } from "../types";
 import { CrawlerGraphLoader } from "./CrawlerGraphLoader";
+import { API_BASE } from "../lib/api";
 
 export type SimOptions = { jurisdictions:string[]; dataCategories:string[]; storageRegions:string[]; controls:string[] };
 
 export function SimulationSandbox({ seedText, onSeedConsumed, onAskAI }: { seedText?:string|null; onSeedConsumed?:()=>void; onAskAI?:(q:string)=>void }={}) {
-  const base=(import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+  const base=API_BASE;
   const isMobile=useIsMobile();
   const [opt,setOpt]=useState<SimOptions|null>(null);
   const [nl,setNl]=useState("");

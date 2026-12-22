@@ -3,6 +3,7 @@ import { Database, Settings, Brain, Link, FileText, Download } from "lucide-reac
 import { ColumnPickerModal } from "../components/ColumnPickerModal";
 import { h2r } from "../lib/colors";
 import { sourceTier } from "../lib/format";
+import { API_BASE } from "../lib/api";
 
 export const CLAUSE_TYPE_COLOR: Record<string,string> = {
   obligation:"#2563EB", restriction:"#B91C1C", exception:"#B45309",
@@ -10,7 +11,7 @@ export const CLAUSE_TYPE_COLOR: Record<string,string> = {
 };
 
 export function MemoryLayer() {
-  const API = (import.meta as any).env?.VITE_AILA_API_BASE_URL?.trim();
+  const API = API_BASE;
   const [health,setHealth]=React.useState<any>(null);
   const [clauses,setClauses]=React.useState<any[]>([]);
   const [loading,setLoading]=React.useState(true);
