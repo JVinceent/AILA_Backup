@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { FlaskConical, MessageSquare, Sparkles, ExternalLink, AlertTriangle, ChevronRight, Info } from "lucide-react";
+import { ExternalLink, ChevronRight } from "lucide-react";
 import { VERDICT_STYLE } from "../constants";
 import { useIsMobile } from "../lib/useIsMobile";
 import type { SimResult } from "../types";
@@ -20,6 +20,10 @@ export function SimulationSandbox({ seedText, onSeedConsumed, onAskAI }: { seedT
   const [crossBorder,setCrossBorder]=useState(true);
   const [controls,setControls]=useState<Record<string,boolean>>({consent:true,dpa:false,encryption:true,localCopy:false});
   const [result,setResult]=useState<SimResult|null>(null);
+  const [previous,setPrevious]=useState<SimResult|null>(null);   // the run before this one, for comparison
+  const [describe,setDescribe]=useState(false);
+  const latest=useRef<SimResult|null>(null);
+  const showResult=(d:SimResult)=>{ setOpenJur(null); setPrevious(latest.current); latest.current=d; setResult(d); };
   const [loading,setLoading]=useState(false);
   const [err,setErr]=useState("");
 
@@ -36,7 +40,7 @@ export function SimulationSandbox({ seedText, onSeedConsumed, onAskAI }: { seedT
       const r=await fetch(`${base}/simulate/parse`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t})});
       if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error(e.error||`HTTP ${r.status}`); }
       const d:SimResult=await r.json();
-      setResult(d);
+      showResult(d);
       const s=d.scenario||{};
       if(s.businessType) setBusinessType(s.businessType);
       if(s.dataCategories) setCats(new Set(s.dataCategories));
@@ -49,13 +53,18 @@ export function SimulationSandbox({ seedText, onSeedConsumed, onAskAI }: { seedT
   };
 
   // Auto-run when the twin is opened from the chat with a scenario question.
-  useEffect(()=>{ if(seedText){ setNl(seedText); runFromText(seedText); onSeedConsumed?.(); } /* eslint-disable-next-line */ },[seedText]);
+  useEffect(()=>{ if(seedText){ setNl(seedText); setDescribe(true); runFromText(seedText); onSeedConsumed?.(); } /* eslint-disable-next-line */ },[seedText]);
 
   const askAI=()=>{
     if(!result||!onAskAI) return;
-    const notPermitted=result.jurisdictions.filter(j=>j.verdict!=="permitted").map(j=>`${j.jurisdiction} (${j.verdict})`).join(", ");
-    const q=`My compliance simulation (${businessType||"my business"} storing ${[...cats].join(", ")||"data"} in ${region}, serving ${[...targets].join(", ")}) returned ${result.overall.verdict==="review"?"needs review":`${result.overall.verdict} (score ${result.overall.score})`}${notPermitted?`, with issues in ${notPermitted}`:""}. What concrete steps would make this compliant?`;
-    onAskAI(q);
+    const names=(v:string)=>result.jurisdictions.filter(j=>j.verdict===v).map(j=>j.jurisdiction);
+    const who=`my business (${businessType||"a business"}) storing ${[...cats].join(", ").toLowerCase()||"customer"} data in ${region}`;
+    const unknown=names("review"), blocked=[...names("restricted"),...names("conditional")];
+    onAskAI(unknown.length
+      ? `What do the laws in ${unknown.join(", ")} require for ${who}?`
+      : blocked.length
+        ? `What concrete steps would make ${who} compliant in ${blocked.join(", ")}?`
+        : `What should ${who} still check before serving customers in ${[...targets].join(", ")}?`);
   };
 
   const run=async()=>{
@@ -66,7 +75,7 @@ export function SimulationSandbox({ seedText, onSeedConsumed, onAskAI }: { seedT
       const r=await fetch(`${base}/simulate`,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({businessType,dataCategories:[...cats],storageRegion:region,targetJurisdictions:[...targets],crossBorderTransfer:crossBorder,controls,explain:true})});
       if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error(e.error||`HTTP ${r.status}`); }
-      setResult(await r.json());
+      showResult(await r.json());
     }catch(e){ setErr(e instanceof Error?e.message:String(e)); }
     finally{ setLoading(false); }
   };
@@ -74,361 +83,256 @@ export function SimulationSandbox({ seedText, onSeedConsumed, onAskAI }: { seedT
   // ── presentation ──
   const [openJur,setOpenJur]=useState<string|null>(null);
   const CONTROL_LABELS:Array<[string,string]>=[["consent","User consent"],["dpa","Data processing agreement"],["encryption","Encryption at rest and in transit"],["localCopy","Copy kept in-country"]];
+  const CONTROL_HINTS:Record<string,string>={consent:"People agree to how you use their data.",dpa:"A contract with whoever hosts the data.",encryption:"Scrambled when stored and when sent.",localCopy:"A copy stays in the customer's country."};
   const andList=(xs:string[])=>xs.length<=1?(xs[0]??""):`${xs.slice(0,-1).join(", ")} and ${xs[xs.length-1]}`;
-  const missingNames=CONTROL_LABELS.filter(([k])=>!controls[k]).map(([,l])=>l);
-  const missing=missingNames.map(l=>l.toLowerCase());
-  const scenarioLine=`${businessType||"A business"} storing ${cats.size?andList([...cats].map(c=>c.toLowerCase().replace(/ data$/,"").replace(" / ","/")))+" data":"data"} in ${region}, serving ${andList([...targets])||"no jurisdictions yet"}${crossBorder?", with data crossing borders":""}.`;
   const verdictColor=(v:keyof typeof VERDICT_STYLE)=>v==="permitted"?"var(--ui-ok)":v==="conditional"?"var(--ui-warn)":v==="review"?"var(--ui-muted)":"var(--ui-restriction)";
-  const tint=(c:string,p=12)=>`color-mix(in srgb, ${c} ${p}%, transparent)`;
   // server texts join clauses with a spaced dash; show a colon instead
   const tidy=(s:string)=>s.replace(/\s+[\u2014\u2013]\s+/g,": ");
   const isKey=(o:string)=>/residency|in-country|domestically|prohibited|infrastructure|approved mechanism|local copy/i.test(o);
 
-  const chip=(active:boolean):React.CSSProperties=>({fontSize:"12px",padding:"5px 10px",cursor:"pointer",userSelect:"none",
-    border:`1px solid ${active?"var(--ui-accent)":"var(--ui-line-2)"}`,background:active?tint("var(--ui-accent)"):"transparent",
-    color:active?"var(--ui-accent)":"var(--ui-text-2)",fontWeight:active?600:500});
-  const label=(t:string)=><p className="text-xs font-medium mb-1.5" style={{color:"var(--ui-muted)"}}>{t}</p>;
-  const panel:React.CSSProperties={background:"var(--ui-surface)",border:"1px solid var(--ui-line)"};
-  const ScoreBar=({v,c}:{v:number;c:string})=>(
-    <div style={{height:4,background:"var(--ui-line)",width:"100%"}}><div style={{height:4,width:`${Math.max(2,Math.min(100,v))}%`,background:c}}/></div>
+  const chip=(active:boolean):React.CSSProperties=>({fontSize:"12.5px",padding:"6px 11px",cursor:"pointer",userSelect:"none",
+    border:`1px solid ${active?"var(--ui-accent)":"var(--ui-line-2)"}`,background:"transparent",
+    color:active?"var(--ui-accent)":"var(--ui-text-2)",fontWeight:active?600:400});
+  // the form reads as five plain questions
+  const question=(n:number,title:string,hint:string,body:React.ReactNode)=>(
+    <div>
+      <p className="text-sm font-semibold" style={{color:"var(--ui-text)"}}>{n}. {title}</p>
+      <p className="text-xs mt-0.5 mb-2.5" style={{color:"var(--ui-muted)"}}>{hint}</p>
+      {body}
+    </div>
   );
+  const check=(on:boolean,toggle:()=>void,title:string,hint:string,cls="")=>(
+    <label className={`flex items-start gap-2.5 cursor-pointer ${cls}`}>
+      <input type="checkbox" checked={on} onChange={toggle} className="shrink-0" style={{accentColor:"var(--ui-accent-solid)",width:15,height:15,marginTop:2}}/>
+      <span>
+        <span className="block text-sm" style={{color:"var(--ui-text-2)"}}>{title}</span>
+        <span className="block text-xs mt-0.5" style={{color:"var(--ui-muted)"}}>{hint}</span>
+      </span>
+    </label>
+  );
+  const panel:React.CSSProperties={background:"var(--ui-surface)",border:"1px solid var(--ui-line)"};
+  const field:React.CSSProperties={border:"1px solid var(--ui-line-2)",color:"var(--ui-text)",background:"var(--ui-surface)"};
   const RANK={restricted:0,review:1,conditional:2,permitted:3};
   const sortedJur=result?[...result.jurisdictions].sort((a,b)=>RANK[a.verdict]-RANK[b.verdict]||a.score-b.score):[];
-  const scoreText=(v:string,n:number)=>v==="review"?"–":n;
+  const names=(v:string)=>sortedJur.filter(j=>j.verdict===v).map(j=>j.jurisdiction);
+  const the=(n:string)=>n==="Philippines"?"the Philippines":n;
+  const headline=!result?"":names("restricted").length?`Blocked in ${andList(names("restricted").map(the))}`
+    :names("review").length?`Check ${andList(names("review").map(the))} before relying on this`
+    :names("conditional").length?`Allowed in ${andList(names("conditional").map(the))}, with conditions`
+    :"Allowed as set up";
+  const nextStep=!result?"":names("review").length?"AILA's data can't settle this. Ask what the law says, then check the source text."
+    :names("restricted").length||names("conditional").length?"Add a missing safeguard or change where data is stored, then run again to compare."
+    :"No blocker found in AILA's data. This is a first check, not legal advice.";
+  const askLabel=names("review").length?"Ask what the law says":names("restricted").length||names("conditional").length?"Ask how to fix this":"Ask what else to check";
+
+  // what differs between this run and the one before
+  const changes=(()=>{
+    const a=previous?.scenario, b=result?.scenario; if(!a||!b) return [] as string[];
+    const out:string[]=[];
+    for(const [k,l] of CONTROL_LABELS){ const was=!!a.controls?.[k], is=!!b.controls?.[k]; if(was!==is) out.push(`${is?"added":"removed"} ${l.toLowerCase()}`); }
+    if(a.storageRegion!==b.storageRegion) out.push(`stored in ${b.storageRegion}`);
+    if(a.crossBorderTransfer!==b.crossBorderTransfer) out.push(b.crossBorderTransfer?"data now sent abroad":"data no longer sent abroad");
+    if([...(a.dataCategories??[])].sort().join()!==[...(b.dataCategories??[])].sort().join()) out.push("different data types");
+    if((a.businessType??"")!==(b.businessType??"")) out.push("different business");
+    return out;
+  })();
+  const before=(name:string)=>previous?.jurisdictions.find(j=>j.jurisdiction===name);
+  const movement=(j:{jurisdiction:string;verdict:keyof typeof VERDICT_STYLE})=>{
+    const p=before(j.jurisdiction); if(!p) return previous?"new":"";
+    if(p.verdict!==j.verdict) return `was ${VERDICT_STYLE[p.verdict].label.toLowerCase()}`;
+    return "no change";
+  };
 
   // Results must always match the scenario on screen: remember what was last run,
   // and flag the results as out of date as soon as the form differs from it.
   const scenarioKey=JSON.stringify([businessType.trim(),[...cats].sort(),region,[...targets].sort(),crossBorder,controls]);
-  const sampleKey=useRef(scenarioKey);
   const [testedKey,setTestedKey]=useState<string|null>(null);
   useEffect(()=>{ if(result) setTestedKey(scenarioKey); /* eslint-disable-next-line */ },[result]);
   const stale=!!result&&!loading&&testedKey!==null&&testedKey!==scenarioKey;
-  const isSample=!result&&scenarioKey===sampleKey.current;
-  const VERDICT_HELP:Record<string,string>={
-    permitted:"Works as set up.",
-    conditional:"Allowed, but only after you add the safeguards listed.",
-    review:"AILA can't tell from its data. Check the law before relying on this.",
-    restricted:"Blocked by local rules as set up. See the problems below.",
-  };
+  // warnings every country shares are said once, not under each one
+  const shared=result&&result.jurisdictions.length>1?result.jurisdictions[0].risks.filter(r=>result.jurisdictions.every(j=>j.risks.includes(r))):[];
+  const meaning=(j:{verdict:keyof typeof VERDICT_STYLE;risks:string[]})=>
+    j.verdict==="permitted"?"Nothing on file blocks this setup."
+    :j.verdict==="conditional"?"You can go ahead once you meet the conditions."
+    :j.verdict==="restricted"?"A rule for your type of business limits storing data abroad."
+    :j.risks.some(r=>/not classified/.test(r))?"AILA has not sorted this country's rules yet."
+    :"A general law may limit storing data abroad. AILA can't confirm it covers you.";
+  const section=(title:string,items:string[])=>(
+    <div>
+      <p className="text-sm font-semibold mb-1.5" style={{color:"var(--ui-text)"}}>{title}</p>
+      <ul className="space-y-1.5 list-disc pl-5">
+        {items.map((o,i)=>(<li key={i} className="text-sm leading-snug" style={{color:"var(--ui-text-2)"}}>{tidy(o)}</li>))}
+      </ul>
+    </div>
+  );
   const canRun=!loading&&targets.size>0;
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-6 flex flex-col" style={{fontFamily:"Inter, sans-serif",height:isMobile?undefined:"calc(100vh - 56px)"}}>
-      <h1 className="text-xl font-semibold mb-4 shrink-0" style={{color:"var(--ui-text)"}}>Compliance Simulation</h1>
+      <h1 className="text-xl font-semibold shrink-0" style={{color:"var(--ui-text)"}}>Compliance Simulation</h1>
+      <p className="text-sm mt-1 mb-4 shrink-0" style={{color:"var(--ui-muted)"}}>See which countries would be a problem for your setup, before you build it.</p>
 
       {/* on desktop each column scrolls on its own, so the Run button never leaves the screen */}
-      <div className="grid gap-6 flex-1" style={{gridTemplateColumns:isMobile?"1fr":"340px 1fr",minHeight:0}}>
+      <div className="grid gap-6 flex-1" style={{gridTemplateColumns:isMobile?"1fr":"380px 1fr",minHeight:0}}>
         {/* ===== scenario ===== */}
         <aside className="flex flex-col" style={{...panel,minHeight:0}}>
-          <div className="p-4 overflow-y-auto flex-1" style={{minHeight:0}}>
-          {label("Describe your scenario")}
-          <textarea value={nl} onChange={e=>setNl(e.target.value)} rows={2}
-            onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); runFromText(nl); } }}
-            placeholder="e.g. Fintech storing Malaysian KYC data on AWS US"
-            className="w-full px-3 py-2 text-sm outline-none resize-none" style={{border:"1px solid var(--ui-line-2)",color:"var(--ui-text)",background:"transparent",lineHeight:1.5}}/>
-          <button onClick={()=>runFromText(nl)} disabled={loading||!nl.trim()}
-            className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 text-sm font-medium"
-            style={{border:"1px solid var(--ui-accent)",color:nl.trim()?"var(--ui-accent)":"var(--ui-faint)",borderColor:nl.trim()?"var(--ui-accent)":"var(--ui-line-2)",background:"transparent",cursor:loading||!nl.trim()?"default":"pointer"}}>
-            <Sparkles size={14}/>Fill in and run
-          </button>
-
-          <div className="flex items-center gap-2 my-4">
-            <span className="flex-1" style={{height:1,background:"var(--ui-line)"}}/>
-            <span className="text-xs" style={{color:"var(--ui-faint)"}}>or set the details</span>
-            <span className="flex-1" style={{height:1,background:"var(--ui-line)"}}/>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              {label("Business")}
-              <input value={businessType} onChange={e=>setBusinessType(e.target.value)}
-                className="w-full px-3 py-2 text-sm outline-none" style={{border:"1px solid var(--ui-line-2)",color:"var(--ui-text)",background:"transparent"}}/>
-            </div>
-            <div>
-              {label("Data it handles")}
-              <div className="flex flex-wrap gap-1.5">
+          <div className="px-5 py-5 overflow-y-auto flex-1 space-y-7" style={{minHeight:0}}>
+            {question(1,"What is your business?","For example: online shop, clinic app, digital bank.",
+              <input value={businessType} onChange={e=>setBusinessType(e.target.value)} aria-label="Business" className="w-full px-3 py-2 text-sm outline-none" style={field}/>
+            )}
+            {question(2,"What data do you keep about people?","Pick all that apply.",
+              <div className="flex flex-wrap gap-2">
                 {(opt?.dataCategories??["Personal","Health / Sensitive","Financial","Biometric"]).map(c=>(
                   <button key={c} style={chip(cats.has(c))} aria-pressed={cats.has(c)} onClick={()=>toggleSet(cats,c,setCats)}>{c}</button>
                 ))}
               </div>
-            </div>
-            <div>
-              {label("Stored in")}
-              <select value={region} onChange={e=>setRegion(e.target.value)}
-                className="w-full px-3 py-2 text-sm outline-none" style={{border:"1px solid var(--ui-line-2)",color:"var(--ui-text)",background:"var(--ui-surface)"}}>
+            )}
+            {question(3,"Where is that data stored?","The location of your server.",<>
+              <select value={region} onChange={e=>setRegion(e.target.value)} aria-label="Stored in" className="w-full px-3 py-2 text-sm outline-none" style={field}>
                 {(opt?.storageRegions??["In-country","AWS Singapore"]).map(r=> <option key={r} value={r}>{r}</option>)}
               </select>
-            </div>
-            <div>
-              {label("Serving customers in")}
-              <div className="flex flex-wrap gap-1.5">
+              {check(crossBorder,()=>setCrossBorder(!crossBorder),"Data is sent to other countries","It leaves the country your customer is in.","mt-3")}
+            </>)}
+            {question(4,"Where are your customers?","Each place you pick gets its own result.",
+              <div className="flex flex-wrap gap-2">
                 {(opt?.jurisdictions??["Philippines","Singapore","Malaysia"]).map(j=>(
                   <button key={j} style={chip(targets.has(j))} aria-pressed={targets.has(j)} onClick={()=>toggleSet(targets,j,setTargets)}>{j}</button>
                 ))}
               </div>
-            </div>
-            <label className="flex items-center gap-2.5 text-sm cursor-pointer" style={{color:"var(--ui-text-2)"}}>
-              <input type="checkbox" checked={crossBorder} onChange={()=>setCrossBorder(!crossBorder)} style={{accentColor:"var(--ui-accent-solid)",width:15,height:15}}/>
-              Data is sent to other countries
-            </label>
-            <div>
-              {label("Safeguards already in place")}
-              <div className="flex flex-col gap-1.5">
-                {CONTROL_LABELS.map(([k,lbl])=>{
-                  const on = k==="crossBorder"?crossBorder:!!controls[k];
-                  const set = ()=> k==="crossBorder"?setCrossBorder(!crossBorder):setControls(c=>({...c,[k]:!c[k]}));
-                  return (
-                    <label key={k} className="flex items-center gap-2.5 text-sm cursor-pointer" style={{color:"var(--ui-text-2)"}}>
-                      <input type="checkbox" checked={on} onChange={set} style={{accentColor:"var(--ui-accent-solid)",width:15,height:15}}/>
-                      {lbl}
-                    </label>
-                  );
-                })}
+            )}
+            {question(5,"What protections do you already have?","Leave a box empty if you are not sure.",
+              <div className="flex flex-col gap-3">
+                {CONTROL_LABELS.map(([k,lbl])=>(
+                  <React.Fragment key={k}>{check(!!controls[k],()=>setControls(c=>({...c,[k]:!c[k]})),lbl,CONTROL_HINTS[k])}</React.Fragment>
+                ))}
               </div>
-            </div>
-          </div>
+            )}
+
+            {/* the form is the main way in; typing a sentence is the shortcut */}
+            <button onClick={()=>setDescribe(!describe)} aria-expanded={describe} className="text-xs underline"
+              style={{color:"var(--ui-accent)",background:"transparent",border:"none",padding:0,cursor:"pointer"}}>
+              {describe?"Hide the text box":"Or describe it in one sentence"}
+            </button>
+            {describe&&<div>
+              <textarea value={nl} onChange={e=>setNl(e.target.value)} rows={2} autoFocus
+                onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); runFromText(nl); } }}
+                placeholder="e.g. Fintech storing Malaysian customer data on AWS US"
+                className="w-full px-3 py-2 text-sm outline-none resize-none" style={{...field,lineHeight:1.5}}/>
+              <button onClick={()=>runFromText(nl)} disabled={loading||!nl.trim()} className="mt-1.5 text-sm font-medium px-3 py-1.5"
+                style={{border:"1px solid var(--ui-line-2)",color:nl.trim()?"var(--ui-accent)":"var(--ui-faint)",background:"transparent",cursor:loading||!nl.trim()?"default":"pointer"}}>
+                Fill the form and run
+              </button>
+            </div>}
           </div>
 
           {/* pinned so it stays reachable however long the form gets */}
           <div className="p-4" style={{borderTop:"1px solid var(--ui-line)"}}>
-          <button onClick={run} disabled={!canRun}
-            className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-semibold"
-            style={{background:canRun?"var(--ui-accent-solid)":"var(--ui-line-2)",color:canRun?"#FFFFFF":"var(--ui-muted)",border:"none",cursor:canRun?"pointer":"default"}}>
-            <FlaskConical size={15}/>{loading?"Running…":targets.size===0?"Pick a jurisdiction first":stale?"Run again":"Run simulation"}
-          </button>
-          {err&&<p className="text-xs mt-2" style={{color:"var(--ui-restriction)"}}>{err}</p>}
+            <button onClick={run} disabled={!canRun} className="w-full py-2.5 text-sm font-semibold"
+              style={{background:canRun?"var(--ui-accent-solid)":"var(--ui-line-2)",color:canRun?"#FFFFFF":"var(--ui-muted)",border:"none",cursor:canRun?"pointer":"default"}}>
+              {loading?"Running…":targets.size===0?"Pick a country first":stale?"Run again":"Run simulation"}
+            </button>
+            {err&&<p className="text-xs mt-2" style={{color:"var(--ui-restriction)"}}>{err}</p>}
           </div>
         </aside>
 
         {/* ===== results ===== */}
         <section className="min-w-0 overflow-y-auto pr-1 flex flex-col" style={{minHeight:0}}>
-          {/* once a run starts, the scenario sits on top so the result reads against it */}
-          {(result||loading)&&<div className="px-4 py-3 mb-4 shrink-0" style={panel}>
-            {/* one line: what was tested, as tags; the full sentence is in the tooltip */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5" title={scenarioLine}>
-              <span className="text-[11px] font-semibold uppercase tracking-wider mr-1" style={{color:"var(--ui-faint)"}}>{result&&!loading&&!stale?"Tested":"Your scenario"}</span>
-              <span className="text-sm font-semibold mr-1" style={{color:"var(--ui-text)"}}>{businessType||"Your business"}</span>
-              {[[...cats].join(", ")||"No data picked",region,`${targets.size} ${targets.size===1?"jurisdiction":"jurisdictions"}`,crossBorder?"Cross-border":"Stays in country"].map(t=>(
-                <span key={t} className="text-xs px-2 py-0.5" style={{background:"var(--ui-hover)",color:"var(--ui-text-2)"}}>{t}</span>
-              ))}
-              {missingNames.length>0&&(
-                <span className="text-xs px-2 py-0.5 inline-flex items-center gap-1" title={`Missing: ${andList(missing)}`}
-                  style={{background:tint("var(--ui-warn)",12),color:"var(--ui-warn)",fontWeight:600}}>
-                  <AlertTriangle size={11}/>{missingNames.length} {missingNames.length===1?"safeguard":"safeguards"} missing
-                </span>
-              )}
-            </div>
-            {stale&&(
-              <div className="mt-3 flex items-center gap-3 px-3 py-2 text-sm" style={{background:tint("var(--ui-warn)",10),color:"var(--ui-text-2)"}}>
-                <AlertTriangle size={14} style={{color:"var(--ui-warn)",flexShrink:0}}/>
-                <span className="flex-1">You changed the scenario. The results below are from the last run.</span>
-                <button onClick={run} disabled={!canRun} className="text-sm font-semibold shrink-0" style={{color:"var(--ui-accent)",background:"transparent",border:"none",cursor:canRun?"pointer":"default"}}>Run again</button>
-              </div>
-            )}
-          </div>}
-
           {loading&&(
             <div className="flex-1 p-8 flex items-center justify-center" style={{...panel,minHeight:"360px"}}>
               <CrawlerGraphLoader/>
             </div>
           )}
 
-          {/* before a run: just the scenario in one sentence and what to do next */}
           {!result&&!loading&&(
-            <div className="flex-1 flex flex-col items-center justify-center text-center px-10 py-10" style={{...panel,minHeight:320}}>
-              {targets.size===0?(
-                <p className="text-sm" style={{color:"var(--ui-muted)"}}>Pick at least one jurisdiction on the left.</p>
-              ):(
-                // a short brief: what it is, the facts at a glance, then what is missing
-                <div className="w-full text-left" style={{maxWidth:520}}>
-                  <div className="flex items-center gap-3">
-                    <span className="flex items-center justify-center shrink-0" style={{width:40,height:40,background:tint("var(--ui-accent)",12),color:"var(--ui-accent)"}}>
-                      <FlaskConical size={18}/>
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider" style={{color:"var(--ui-accent)"}}>{isSample?"Sample scenario":"Your scenario"}</p>
-                      <p className="text-2xl font-semibold leading-tight truncate" style={{color:"var(--ui-text)"}}>{businessType||"Your business"}</p>
-                    </div>
-                  </div>
-
-                  <dl className="mt-6" style={{borderTop:"1px solid var(--ui-line)"}}>
-                    {([
-                      ["Data", cats.size?[...cats]:["None picked"]],
-                      ["Stored in", [region]],
-                      ["Serving", [...targets]],
-                      ["Cross-border", [crossBorder?"Yes, data leaves the country":"No"]],
-                    ] as Array<[string,string[]]>).map(([k,vals])=>(
-                      <div key={k} className="grid items-center gap-4 py-3" style={{gridTemplateColumns:"110px 1fr",borderBottom:"1px solid var(--ui-line)"}}>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wider" style={{color:"var(--ui-faint)"}}>{k}</dt>
-                        <dd className="flex flex-wrap gap-1.5">
-                          {vals.map(v=>(
-                            <span key={v} className="text-sm px-2 py-0.5" style={{background:"var(--ui-hover)",color:"var(--ui-text)"}}>{v}</span>
-                          ))}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-
-                  {missingNames.length>0?(
-                    <div className="mt-5 px-4 py-3" style={{background:tint("var(--ui-warn)",10),borderLeft:"3px solid var(--ui-warn)"}}>
-                      <p className="flex items-center gap-2 text-sm font-semibold" style={{color:"var(--ui-warn)"}}>
-                        <AlertTriangle size={14}/>{missingNames.length} {missingNames.length===1?"safeguard":"safeguards"} missing
-                      </p>
-                      <p className="text-sm mt-1" style={{color:"var(--ui-text-2)"}}>{(s=>s.charAt(0).toUpperCase()+s.slice(1))(andList(missing))}.</p>
-                    </div>
-                  ):(
-                    <div className="mt-5 px-4 py-3 text-sm font-semibold" style={{background:tint("var(--ui-ok)",10),borderLeft:"3px solid var(--ui-ok)",color:"var(--ui-ok)"}}>
-                      All safeguards in place
-                    </div>
-                  )}
-
-                  <p className="text-sm mt-6" style={{color:"var(--ui-faint)"}}>Press <span className="font-medium" style={{color:"var(--ui-text-2)"}}>Run simulation</span> to check it against each jurisdiction.</p>
-                </div>
-              )}
+            <div className="p-6" style={panel}>
+              <p className="text-base font-semibold" style={{color:"var(--ui-text)"}}>How to use this</p>
+              <ol className="mt-3 space-y-2 text-sm list-decimal pl-5" style={{color:"var(--ui-text-2)"}}>
+                <li>Answer the five questions on the left.</li>
+                <li>Press Run simulation. The country that needs you most is listed first.</li>
+                <li>Change one thing, such as a safeguard, and run again. You will see what changed.</li>
+              </ol>
             </div>
           )}
 
           {result&&!loading&&(
-            <div className="space-y-3" style={{opacity:stale?0.45:1,transition:"opacity 0.2s"}} aria-live="polite">
-              {/* ── overall: the answer first, then each jurisdiction at a glance ── */}
-              <div style={panel}>
-                <div className="flex items-start gap-6 px-6 pt-5 pb-4">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider" style={{color:"var(--ui-faint)"}}>Overall result</p>
-                    <p className="text-3xl font-semibold leading-tight mt-1" style={{color:verdictColor(result.overall.verdict)}}>{VERDICT_STYLE[result.overall.verdict].label}</p>
-                    <p className="text-sm mt-1" style={{color:"var(--ui-text-2)"}}>{VERDICT_HELP[result.overall.verdict]}</p>
-                  </div>
-                  <div className="text-right shrink-0 cursor-help" title="Readiness score, higher is better. It averages the jurisdictions below; the verdict follows the strictest one.">
-                    <p className="text-4xl font-semibold leading-none" style={{color:"var(--ui-text)",fontFamily:"JetBrains Mono, monospace"}}>
-                      {scoreText(result.overall.verdict,result.overall.score)}<span className="text-base font-normal" style={{color:"var(--ui-faint)"}}>/100</span>
-                    </p>
-                    <p className="text-xs mt-1.5 inline-flex items-center gap-1" style={{color:"var(--ui-faint)"}}><Info size={11}/>Readiness score</p>
-                  </div>
-                </div>
+            <div className="space-y-4" aria-live="polite">
+              {stale&&(
+                <p className="text-sm px-5 py-3" style={{...panel,color:"var(--ui-warn)"}}>You changed your answers. These results are from your last run.</p>
+              )}
 
-                {/* scoreboard: one row per jurisdiction, worst first; click to jump to its card */}
-                <div className="px-3 pb-2" style={{borderTop:"1px solid var(--ui-line)"}}>
-                  {sortedJur.map(j=>{
-                    const c=verdictColor(j.verdict);
-                    return (
-                      <button key={j.jurisdiction} onClick={()=>document.getElementById(`sim-${j.jurisdiction}`)?.scrollIntoView({behavior:"smooth",block:"start"})}
-                        className="w-full grid items-center gap-3 px-3 py-2.5 text-left ui-hover"
-                        style={{gridTemplateColumns:"26px minmax(90px,1fr) 2fr 52px 100px",background:"transparent",border:"none",borderBottom:"1px solid var(--ui-line)",cursor:"pointer"}}>
-                        <span className="text-xs font-semibold" style={{color:"var(--ui-faint)"}}>{j.flag}</span>
-                        <span className="text-sm font-medium truncate" style={{color:"var(--ui-text)"}}>{j.jurisdiction}</span>
-                        <ScoreBar v={j.score} c={j.verdict==="review"?"transparent":c}/>
-                        <span className="text-sm text-right" style={{color:"var(--ui-text)",fontFamily:"JetBrains Mono, monospace"}}>{scoreText(j.verdict,j.score)}</span>
-                        <span className="justify-self-end text-[11px] font-semibold uppercase tracking-wide px-1.5 py-0.5" style={{color:c,background:tint(c)}}>{VERDICT_STYLE[j.verdict].label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {(result.narrative||onAskAI)&&(
-                  <div className="px-6 pt-2 pb-5">
-                    {result.narrative&&<p className="text-sm leading-relaxed mb-4" style={{color:"var(--ui-text-2)"}}>{tidy(result.narrative)}</p>}
-                    {onAskAI&&(
-                      <button onClick={askAI} className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold"
-                        style={{color:"#FFFFFF",background:"var(--ui-accent-solid)",border:"none",cursor:"pointer"}}>
-                        <MessageSquare size={14}/> Ask AILA how to fix this
-                      </button>
-                    )}
-                  </div>
+              {/* the answer, what to do about it, and one button */}
+              <div className="px-6 py-6" style={{...panel,opacity:stale?0.55:1}}>
+                <p className="text-2xl font-semibold leading-snug" style={{color:"var(--ui-text)"}}>{headline}</p>
+                <p className="text-sm mt-2" style={{color:"var(--ui-text-2)"}}>{nextStep}</p>
+                {previous&&<p className="text-sm mt-2" style={{color:"var(--ui-muted)"}}>
+                  {changes.length?`Changed since your last run: ${changes.join(", ")}.`:"Same setup as your last run."}
+                </p>}
+                {onAskAI&&(
+                  <button onClick={askAI} className="mt-5 px-4 py-2.5 text-sm font-semibold"
+                    style={{color:"#FFFFFF",background:"var(--ui-accent-solid)",border:"none",cursor:"pointer"}}>{askLabel}</button>
                 )}
               </div>
 
-              {/* ── per jurisdiction, worst first ── */}
-              {sortedJur.map(j=>{
-                const c=verdictColor(j.verdict), open=openJur===j.jurisdiction;
-                const ok=j.verdict==="permitted";
-                const keyFixes=ok?[]:j.obligations.filter(isKey).slice(0,3);
-                return (
-                  <div key={j.jurisdiction} id={`sim-${j.jurisdiction}`} style={{...panel,borderLeft:`3px solid ${c}`,scrollMarginTop:8}}>
-                    <div className="flex items-center gap-3 px-5 pt-4 pb-3">
-                      <span className="text-xs font-semibold" style={{color:"var(--ui-faint)"}}>{j.flag}</span>
-                      <h3 className="text-base font-semibold" style={{color:"var(--ui-text)"}}>{j.jurisdiction}</h3>
-                      <span className="text-[11px] font-semibold uppercase tracking-wide px-1.5 py-0.5" style={{color:c,background:tint(c)}}>{VERDICT_STYLE[j.verdict].label}</span>
-                      <span className="ml-auto text-sm" title="Readiness score, higher is better" style={{color:"var(--ui-text)",fontFamily:"JetBrains Mono, monospace"}}>{scoreText(j.verdict,j.score)}<span className="text-xs" style={{color:"var(--ui-faint)"}}>/100</span></span>
-                    </div>
+              {/* one row per country, worst first; a row opens to show why and what to do */}
+              <div style={{...panel,opacity:stale?0.55:1}}>
+                {sortedJur.map((j,n)=>{
+                  const open=(openJur??sortedJur[0]?.jurisdiction)===j.jurisdiction;
+                  const why=j.risks.filter(r=>!shared.includes(r));
+                  // a copy kept in-country already covers the steps about where data lives
+                  const todo=j.verdict==="permitted"?[]:j.obligations.filter(o=>isKey(o)&&!(result.scenario?.controls?.localCopy&&/residency|domestically|infrastructure/i.test(o))).slice(0,3);
+                  const moved=movement(j);
+                  return (
+                    <div key={j.jurisdiction} style={{borderTop:n?"1px solid var(--ui-line)":"none"}}>
+                      <button onClick={()=>setOpenJur(open?"":j.jurisdiction)} aria-expanded={open}
+                        className="w-full flex items-start gap-3 px-6 py-4 text-left ui-hover" style={{background:"transparent",border:"none",cursor:"pointer"}}>
+                        <span className="shrink-0" style={{width:9,height:9,borderRadius:"50%",marginTop:6,background:verdictColor(j.verdict)}}/>
+                        <span className="flex-1 min-w-0">
+                          <span className="flex flex-wrap items-baseline gap-x-3">
+                            <span className="text-base font-semibold" style={{color:"var(--ui-text)"}}>{j.jurisdiction}</span>
+                            <span className="text-sm font-semibold" style={{color:verdictColor(j.verdict)}}>{VERDICT_STYLE[j.verdict].label}</span>
+                            {moved&&moved!=="no change"&&<span className="text-xs" style={{color:"var(--ui-muted)"}}>{moved}</span>}
+                          </span>
+                          <span className="block text-sm mt-1" style={{color:"var(--ui-muted)"}}>{meaning(j)}</span>
+                        </span>
+                        <ChevronRight size={16} className="shrink-0" style={{color:"var(--ui-muted)",marginTop:3,transform:open?"rotate(90deg)":"none",transition:"transform 0.15s"}}/>
+                      </button>
 
-                    <div className="px-5 pb-4 grid gap-5" style={{gridTemplateColumns:!isMobile&&keyFixes.length?"1fr 1fr":"1fr"}}>
-                      {/* why: the problems (or, when it works, the things still worth knowing) */}
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{color:"var(--ui-faint)"}}>
-                          {ok?(j.risks.length?"Worth knowing":"Result"):j.verdict==="review"?"Why it needs review":"Why it is "+VERDICT_STYLE[j.verdict].label.toLowerCase()}
-                        </p>
-                        {j.risks.length>0?(
-                          <ul className="space-y-1.5">
-                            {j.risks.map((o,i)=>(
-                              <li key={i} className="text-sm leading-snug flex items-start gap-2" style={{color:"var(--ui-text-2)"}}>
-                                {ok
-                                  ? <Info size={13} style={{color:"var(--ui-faint)",marginTop:3,flexShrink:0}}/>
-                                  : <AlertTriangle size={13} style={{color:c,marginTop:3,flexShrink:0}}/>}
-                                <span>{tidy(o)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        ):<p className="text-sm" style={{color:"var(--ui-text-2)"}}>No problems found with this setup.</p>}
-                      </div>
-
-                      {/* what to do first: the obligations that block this setup */}
-                      {keyFixes.length>0&&(
-                        <div className="px-4 py-3" style={{background:tint("var(--ui-accent)",6)}}>
-                          <p className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{color:"var(--ui-accent)"}}>{j.verdict==="review"?"Check first":"Fix first"}</p>
-                          <ol className="space-y-1.5">
-                            {keyFixes.map((o,i)=>(
-                              <li key={i} className="text-sm leading-snug flex items-start gap-2.5" style={{color:"var(--ui-text)"}}>
-                                <span className="shrink-0 text-[11px] font-semibold flex items-center justify-center"
-                                  style={{width:18,height:18,marginTop:1,background:"var(--ui-accent-solid)",color:"#FFFFFF"}}>{i+1}</span>
-                                <span>{tidy(o)}</span>
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      )}
-                    </div>
-
-                    {(j.obligations.length>0||j.instruments.length>0)&&(
-                      <div style={{borderTop:"1px solid var(--ui-line)"}}>
-                        <button onClick={()=>setOpenJur(open?null:j.jurisdiction)} aria-expanded={open}
-                          className="w-full flex items-center gap-1.5 px-5 py-2.5 text-xs font-medium ui-hover" style={{color:"var(--ui-accent)",background:"transparent",border:"none",cursor:"pointer"}}>
-                          <ChevronRight size={13} style={{transform:open?"rotate(90deg)":"none",transition:"transform 0.15s"}}/>
-                          {open?"Hide":"Show"} {[j.obligations.length&&`all ${j.obligations.length} steps`,j.instruments.length&&`${j.instruments.length} ${j.instruments.length===1?"law":"laws"} cited`].filter(Boolean).join(" and ")}
-                        </button>
-                        {open&&(
-                          <div className="px-5 pb-4 grid gap-6" style={{gridTemplateColumns:isMobile?"1fr":"1fr 240px"}}>
-                            {j.obligations.length>0&&(
+                      {open&&(
+                        <div className="pr-6 pb-5 space-y-4" style={{paddingLeft:45}}>
+                          {why.length>0&&section("Why",why)}
+                          {todo.length>0&&section(j.verdict==="review"?"What to check":"What to do",todo.map(o=>tidy(o).replace(/^Check whether this applies: /,"")))}
+                          {j.instruments.length>0&&(
+                            <div>
+                              <p className="text-sm font-semibold mb-1.5" style={{color:"var(--ui-text)"}}>Laws to read</p>
                               <ul className="space-y-1.5">
-                                <li className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{color:"var(--ui-faint)"}}>All steps</li>
-                                {j.obligations.map((o,i)=>(
-                                  <li key={i} className="text-sm leading-snug flex items-start gap-2" style={{color:"var(--ui-text-2)"}}>
-                                    <span style={{width:5,height:5,marginTop:7,flexShrink:0,background:isKey(o)?"var(--ui-accent)":"var(--ui-faint)"}}/>
-                                    <span style={isKey(o)?{fontWeight:600,color:"var(--ui-text)"}:undefined}>{tidy(o)}</span>
+                                {j.instruments.map((l,i)=>(
+                                  <li key={i}>
+                                    <a href={l.url} target="_blank" rel="noreferrer" className="text-sm inline-flex items-start gap-1.5" style={{color:"var(--ui-accent)"}}>
+                                      <span>{l.instrument}</span><ExternalLink size={11} style={{marginTop:4,flexShrink:0}}/>
+                                    </a>
                                   </li>
                                 ))}
                               </ul>
-                            )}
-                            {j.instruments.length>0&&(
-                              <div>
-                                <p className="text-[11px] font-semibold uppercase tracking-wider mb-2" style={{color:"var(--ui-faint)"}}>Laws cited</p>
-                                <ul className="space-y-1.5">
-                                  {j.instruments.map((ins,i)=>(
-                                    <li key={i}>
-                                      <a href={ins.url} target="_blank" rel="noreferrer" className="text-xs inline-flex items-start gap-1 leading-snug" style={{color:"var(--ui-accent)"}}>
-                                        <span>{ins.instrument}</span><ExternalLink size={10} style={{marginTop:3,flexShrink:0}}/>
-                                      </a>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {(shared.length>0||result.narrative)&&(
+                <div className="px-6 py-5 space-y-4" style={{...panel,opacity:stale?0.55:1}}>
+                  {shared.length>0&&section("Applies to every country you picked",shared)}
+                  {result.narrative&&(
+                    <div>
+                      <p className="text-sm font-semibold mb-1.5" style={{color:"var(--ui-text)"}}>Summary</p>
+                      <p className="text-sm leading-relaxed" style={{color:"var(--ui-text-2)"}}>{tidy(result.narrative)}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>
