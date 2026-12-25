@@ -375,6 +375,7 @@ Return ONLY JSON of this shape:
   "citations": [<all excerpt numbers used>]
 }
 Keep keyPoints to 2-5, risks and recommendations to 0-4 each.
+If the verdict is "Permitted with conditions", every keyPoint must be a condition the reader has to meet, with a heading that starts with a verb.
 
 QUESTION: ${question}
 
