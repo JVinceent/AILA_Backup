@@ -44,16 +44,16 @@ const FLAG: Record<string, string> = {
 
 // policy-focus → friction weight + the obligation it implies
 const FOCUS: Record<string, { weight: number; obligation: string; localizing?: boolean; conditional?: boolean }> = {
-  "Ban & local processing requirements": { weight: 5, obligation: "Process regulated data domestically — offshore processing may be prohibited", localizing: true },
+  "Ban & local processing requirements": { weight: 5, obligation: "Process regulated data domestically: offshore processing may be prohibited", localizing: true },
   "Local storage requirements": { weight: 4, obligation: "Keep an in-country copy of regulated data (data residency)", localizing: true },
   "Infrastructure requirements": { weight: 3, obligation: "Meet local infrastructure / data-centre requirements", localizing: true },
   "Conditional flow regimes": { weight: 2, obligation: "Transfer only via an approved mechanism (consent, adequacy, or contractual safeguards)", conditional: true },
-  "Not in agreement with binding commitments on data transfer": { weight: 2, obligation: "No binding treaty guarantee — rely on domestic transfer rules", conditional: true },
+  "Not in agreement with binding commitments on data transfer": { weight: 2, obligation: "No binding treaty guarantee: rely on domestic transfer rules", conditional: true },
   "Requirements to allow government access to personal data": { weight: 2, obligation: "Provide lawful-access mechanisms for competent authorities" },
   "Data Protection Impact Assessment or Data Protection Officer requirements": { weight: 1, obligation: "Check whether you must appoint a Data Protection Officer or run an impact assessment" },
   "Minimum period of data retention requirements": { weight: 1, obligation: "Retain records for the statutory minimum period" },
-  "Lack of comprehensive legal framework for data protection": { weight: 1, obligation: "Apply heightened internal safeguards — statutory protection is limited" },
-  "Lack of dedicated legal framework for cybersecurity": { weight: 1, obligation: "Adopt voluntary security baselines — no dedicated cyber statute" },
+  "Lack of comprehensive legal framework for data protection": { weight: 1, obligation: "Apply heightened internal safeguards: statutory protection is limited" },
+  "Lack of dedicated legal framework for cybersecurity": { weight: 1, obligation: "Adopt voluntary security baselines: no dedicated cyber statute" },
 };
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -172,9 +172,9 @@ export async function runSimulation(scenario: SimScenario): Promise<SimulationRe
     worst === "review"
       ? `Needs review in ${review.join(", ")}: AILA cannot confirm from its data how the local rules apply.`
       : worst === "restricted"
-      ? `Restricted in ${restricted.join(", ")} — local residency/processing rules conflict with this setup.`
+      ? `Restricted in ${restricted.join(", ")}: local rules on where data is kept conflict with this setup.`
       : worst === "conditional"
-        ? `Permitted with conditions across ${conditional.join(", ") || "target markets"} — safeguards required before transfer.`
+        ? `Permitted with conditions across ${conditional.join(", ") || "target markets"}: add safeguards before sending data abroad.`
         : "Broadly permitted across the selected jurisdictions under standard safeguards.";
 
   const result: SimulationResult = {
@@ -199,7 +199,7 @@ async function narrate(r: SimulationResult): Promise<string | undefined> {
   const facts = r.jurisdictions
     .map((j) => `${j.jurisdiction}: ${j.verdict === "review" ? "needs review (unconfirmed, not scored)" : `${j.verdict} (score ${j.score})`}; obligations: ${j.obligations.join("; ") || "none"}`)
     .join("\n");
-  const prompt = `You are a regulatory compliance analyst. In 3-4 sentences, summarise this cross-border data scenario for a business reader. Be concrete and neutral; do not invent rules beyond the facts. Where an outcome is "needs review", say it must be checked and do not call it banned, restricted or allowed. Treat "Check whether this applies" items as unconfirmed.
+  const prompt = `You are a regulatory compliance analyst. In 2 short sentences, tell the business owner what this result means and what to do next. Use everyday words, no jargon, no dashes, and do not repeat the scores. Be concrete and neutral; do not invent rules beyond the facts. Where an outcome is "needs review", say it must be checked and do not call it banned, restricted or allowed. Treat "Check whether this applies" items as unconfirmed.
 
 Business: ${s.businessType || "unspecified"}
 Data: ${(s.dataCategories || []).join(", ") || "unspecified"}
