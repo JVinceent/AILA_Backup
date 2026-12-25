@@ -3,14 +3,12 @@ import { motion, AnimatePresence } from "motion/react";
 import { Network, Globe } from "lucide-react";
 import { TopNav } from "./components/TopNav";
 import { IntelligenceDrawer } from "./graph/IntelligenceDrawer";
-import { RegulatoryGraph } from "./graph/RegulatoryGraph";
 import { RegulatoryGraphV2 } from "./graph/v2/RegulatoryGraphV2";
 import type { GNode, RagResult, ViewId } from "./types";
 import { APIView } from "./views/APIView";
 import { AnswerPage } from "./views/AnswerPage";
 import { CountriesView } from "./views/CountriesView";
 import { DiffEngine } from "./views/DiffEngine";
-import { MemoryLayer } from "./views/MemoryLayer";
 import { ArchiveV2 } from "./views/ArchiveV2";
 import { SMEAssistant } from "./views/SMEAssistant";
 import { SettingsView } from "./views/SettingsView";
@@ -27,25 +25,13 @@ export default function App() {
   const [simSeed,setSimSeed]=useState<string|null>(null);   // text sent from chat → twin
   const [chatSeed,setChatSeed]=useState<string|null>(null); // question sent from twin → chat
   const [viz,setViz]=useState<"graph"|"globe">("globe");
-  // Graph 1 = current network view, Graph 2 = revised. Side-by-side comparison, remembered per browser.
-  const [graphVer,setGraphVer]=useState<1|2>(()=>{ try { return localStorage.getItem("aila.graphVer")==="1"?1:2; } catch { return 2; } });
-  const [archiveJur,setArchiveJur]=useState("");  // Document Archive pre-filter set from Graph 2
+  const [archiveJur,setArchiveJur]=useState("");  // Document Archive pre-filter set from the graph
   const isDash=view==="dashboard"||view==="graph";
 
   const onNav=(v:ViewId)=>{
     setView(v);
     if (v==="memory") setArchiveJur("");
     if (v==="dashboard"||v==="graph") setSelNode(null);
-  };
-
-  const [archiveVer,setArchiveVer]=useState<1|2>(()=>{ try { return localStorage.getItem("aila.archiveVer")==="1"?1:2; } catch { return 2; } });
-  const pickArchive=(v:1|2)=>{
-    setArchiveVer(v);
-    try { localStorage.setItem("aila.archiveVer",String(v)); } catch { /* private mode */ }
-  };
-  const pickGraph=(v:1|2)=>{
-    setGraphVer(v); setSelNode(null);
-    try { localStorage.setItem("aila.graphVer",String(v)); } catch { /* private mode */ }
   };
 
   const onAsk=(q:string,result:RagResult|null)=>{ setQuery(q); setAnswer(result); setView("answer"); };
@@ -69,8 +55,6 @@ export default function App() {
         <React.Suspense fallback={<div className="absolute inset-0 flex items-center justify-center"><span className="text-xs tracking-widest uppercase" style={{color:"var(--c-94a3b8-text)"}}>Loading globe…</span></div>}>
           <GlobeView onSelect={onGraphSelect} dimmed={!isDash}/>
         </React.Suspense>
-      ) : graphVer===1 ? (
-        <RegulatoryGraph onSelect={onGraphSelect} selId={selNode?.id||null} dimmed={!isDash} simulateAction={{tick:0,step:"crawler"}}/>
       ) : (
         <RegulatoryGraphV2 dimmed={!isDash}
           onOpenArchive={j=>{ setArchiveJur(j); setView("memory"); }}
@@ -78,33 +62,6 @@ export default function App() {
       )}
 
       <TopNav cur={view} onNav={onNav}/>
-
-      {/* Graph 1 / Graph 2 comparison tab (Network view only) */}
-      {isDash && viz==="graph" && (
-        <div className="fixed z-40 flex items-center gap-0.5 p-0.5"
-          style={{
-            top:"70px", left:"50%", transform:"translateX(-50%)",
-            borderRadius:"999px",
-            border:"1px solid var(--c-ffffff-100-border)",
-            background:"var(--c-10121b-600-bg)",
-            backdropFilter:"blur(18px)", WebkitBackdropFilter:"blur(18px)",
-          }}>
-          {([1,2] as const).map(v=>{
-            const on=graphVer===v;
-            return (
-              <button key={v} onClick={()=>pickGraph(v)}
-                className="px-3.5 py-1 text-[11px] font-semibold transition-all"
-                style={{
-                  borderRadius:"999px", cursor:"pointer", letterSpacing:"0.02em",
-                  background:on?"var(--c-e2e8f0-920-bg)":"transparent",
-                  color:on?"var(--c-0b0f14-text)":"var(--c-a6aec0-text)",
-                }}>
-                {v===1?"Graph 1 (current)":"Graph 2 (revised)"}
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {/* Globe / Graph view switch — floating glass segmented control, bottom-center */}
       {isDash && (
@@ -151,24 +108,7 @@ export default function App() {
             className="absolute inset-0 z-40 overflow-auto aila-dark-page"
             style={{background:"var(--c-05070d-bg)",paddingTop:"56px"}}>
             {view==="simulation"&&<SimulationSandbox seedText={simSeed} onSeedConsumed={()=>setSimSeed(null)} onAskAI={q=>{setChatSeed(q);setView("sme");}}/>}
-            {view==="memory"&&<>
-              {/* Archive 1 / Archive 2 comparison switch */}
-              <div className="flex justify-center pt-4">
-                <div className="flex items-center gap-0.5 p-0.5" style={{borderRadius:"999px",border:"1px solid var(--c-ffffff-100-border)",background:"var(--c-10121b-600-bg)"}}>
-                  {([1,2] as const).map(v=>{
-                    const on=archiveVer===v;
-                    return (
-                      <button key={v} onClick={()=>pickArchive(v)}
-                        className="px-3.5 py-1 text-[11px] font-semibold transition-all"
-                        style={{borderRadius:"999px",cursor:"pointer",letterSpacing:"0.02em",background:on?"var(--c-e2e8f0-920-bg)":"transparent",color:on?"var(--c-0b0f14-text)":"var(--c-a6aec0-text)"}}>
-                        {v===1?"Archive 1 (current)":"Archive 2 (revised)"}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {archiveVer===1?<MemoryLayer initialJurisdiction={archiveJur}/>:<ArchiveV2 initialJurisdiction={archiveJur}/>}
-            </>}
+            {view==="memory"&&<ArchiveV2 initialJurisdiction={archiveJur}/>}
             {view==="sme"&&<SMEAssistant onAsk={onAsk} conversationId={conversationId} setConversationId={setConversationId} seedQuestion={chatSeed} onSeedConsumed={()=>setChatSeed(null)} onOpenSim={text=>{setSimSeed(text);setView("simulation");}}/>}
             {view==="settings"&&<SettingsView/>}
             {view==="diff"&&<DiffEngine/>}
