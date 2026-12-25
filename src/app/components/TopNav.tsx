@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import ailaLogo from "../../assets/aila-logo.png";
-import { Network, GitBranch, FlaskConical, Database, Globe, MessageSquare, Code2, Settings, ChevronRight } from "lucide-react";
+import { Network, GitBranch, FlaskConical, Database, Globe, MessageSquare, Code2, Settings, ChevronRight, Sun, Moon } from "lucide-react";
 import { NAVY } from "../constants";
 import type { ViewId } from "../types";
+import { useTheme, toggleTheme } from "../lib/theme";
 
 export const NAV_ITEMS: Array<{id:ViewId;label:string;icon:React.ElementType;short:string}> = [
   {id:"sme",label:"Consultation",icon:MessageSquare,short:"Chat"},
@@ -15,6 +16,7 @@ export const NAV_ITEMS: Array<{id:ViewId;label:string;icon:React.ElementType;sho
 export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const theme = useTheme();
   const isDash = cur === "dashboard" || cur === "graph";
   const toolActive = isDash || cur === "countries" || cur === "diff" || cur === "api";
 
@@ -33,8 +35,8 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
     {id:"api",label:"API Reference",desc:"Endpoints and authentication",icon:Code2},
   ];
 
-  const NAVY = "#60A5FA";     // sharp accent (blue-400) on dark
-  const FG = "#E2E8F0", MUTE = "#64748B", LINE = "rgba(148,163,184,0.14)";
+  const NAVY = "var(--c-60a5fa-text)";     // sharp accent (blue-400) on dark
+  const FG = "var(--c-e2e8f0-text)", MUTE = "var(--c-64748b-text)", LINE = "var(--c-94a3b8-140-text)";
   return (
     <header className="fixed top-0 left-0 right-0 z-50 flex justify-center px-4" style={{paddingTop:"10px",pointerEvents:"none"}}>
       <div
@@ -43,15 +45,15 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
           pointerEvents:"auto",
           height:"50px",
           borderRadius:"16px",
-          background:"rgba(16,18,27,0.55)",
+          background:"var(--c-10121b-550-bg)",
           backdropFilter:"blur(22px) saturate(170%)",
           WebkitBackdropFilter:"blur(22px) saturate(170%)",
-          border:"1px solid rgba(255,255,255,0.1)",
-          boxShadow:"0 10px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.07)",
+          border:"1px solid var(--c-ffffff-100-border)",
+          boxShadow:"0 10px 36px var(--c-000000-450-shadow), inset 0 1px 0 var(--c-ffffff-070-shadow)",
         }}
       >
         <button onClick={() => onNav("dashboard")} className="flex items-center gap-3 shrink-0 mr-2 md:mr-8">
-          <img src={ailaLogo} alt="AILA" style={{height:"22px",width:"auto",objectFit:"contain",filter:"brightness(0) invert(1)"}}/>
+          <img src={ailaLogo} alt="AILA" style={{height:"22px",width:"auto",objectFit:"contain",filter:"var(--logo-filter)"}}/>
           <span
             className="hidden md:block text-xs font-semibold tracking-widest uppercase pl-3 border-l"
             style={{color:MUTE,borderColor:LINE,fontFamily:"IBM Plex Sans, sans-serif",letterSpacing:"0.14em"}}
@@ -72,7 +74,7 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
                 onClick={() => onNav(item.id)}
                 title={item.label}
                 className="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-3.5 py-1.5 mx-0.5 text-sm font-medium transition-colors rounded-lg"
-                style={{color:isA?FG:MUTE,background:isA?"rgba(96,165,250,0.14)":"transparent",border:`1px solid ${isA?"rgba(96,165,250,0.3)":"transparent"}`}}
+                style={{color:isA?FG:MUTE,background:isA?"var(--c-60a5fa-140-bg)":"transparent",border:`1px solid ${isA?"var(--c-60a5fa-300-border)":"transparent"}`}}
               >
                 <Icon size={13} />
                 <span className="hidden md:inline">{item.label}</span>
@@ -88,7 +90,7 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
             onClick={() => setMenuOpen((o) => !o)}
             title="Graph & tools"
             className="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-3.5 py-1.5 text-sm font-medium transition-colors rounded-lg"
-            style={{color:toolActive?FG:MUTE,background:toolActive?"rgba(96,165,250,0.14)":"transparent",border:`1px solid ${toolActive?"rgba(96,165,250,0.3)":"transparent"}`}}
+            style={{color:toolActive?FG:MUTE,background:toolActive?"var(--c-60a5fa-140-bg)":"transparent",border:`1px solid ${toolActive?"var(--c-60a5fa-300-border)":"transparent"}`}}
           >
             <Network size={13} />
             <span className="hidden md:inline">Graph</span>
@@ -102,7 +104,7 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
                 initial={{opacity:0,y:-6}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-6}}
                 transition={{duration:0.12}}
                 className="absolute right-0 top-full w-64 rounded-lg py-1 z-50 overflow-hidden"
-                style={{marginTop:"6px",background:"rgba(15,17,21,0.96)",backdropFilter:"blur(14px)",border:`1px solid ${LINE}`,boxShadow:"0 16px 40px rgba(0,0,0,0.55)"}}
+                style={{marginTop:"6px",background:"var(--c-0f1115-960-bg)",backdropFilter:"blur(14px)",border:`1px solid ${LINE}`,boxShadow:"0 16px 40px var(--c-000000-550-shadow)"}}
               >
                 {TOOLS.map((tool) => {
                   const Icon = tool.icon;
@@ -112,11 +114,11 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
                       key={tool.id}
                       onClick={() => { onNav(tool.id); setMenuOpen(false); }}
                       className="w-full flex items-start gap-3 px-4 py-3 text-left transition-colors"
-                      style={{borderLeft:`2px solid ${isA?NAVY:"transparent"}`,background:isA?"rgba(96,165,250,0.08)":"transparent"}}
+                      style={{borderLeft:`2px solid ${isA?NAVY:"transparent"}`,background:isA?"var(--c-60a5fa-080-bg)":"transparent"}}
                     >
                       <Icon size={14} style={{color:isA?NAVY:MUTE,marginTop:"2px",flexShrink:0}}/>
                       <div>
-                        <div className="text-sm font-medium leading-tight" style={{color:isA?"#F1F5F9":FG}}>
+                        <div className="text-sm font-medium leading-tight" style={{color:isA?"var(--c-f1f5f9-text)":FG}}>
                           {tool.label}
                         </div>
                         <div className="text-xs mt-0.5" style={{color:MUTE}}>{tool.desc}</div>
@@ -128,6 +130,16 @@ export function TopNav({ cur, onNav }: { cur: ViewId; onNav: (v: ViewId) => void
             )}
           </AnimatePresence>
         </div>
+
+        <button
+          onClick={toggleTheme}
+          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          className="ml-1 md:ml-2 shrink-0 flex items-center justify-center rounded-lg transition-colors hover-surface-2"
+          style={{width:"32px",height:"32px",color:MUTE,border:`1px solid ${LINE}`}}
+        >
+          {theme === "dark" ? <Sun size={14}/> : <Moon size={14}/>}
+        </button>
       </div>
     </header>
   );

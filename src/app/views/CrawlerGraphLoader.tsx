@@ -90,8 +90,8 @@ export function CrawlerGraphLoader() {
     <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
       <canvas ref={ref} style={{ display: "block" }} />
       <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
-        <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: "#2563EB", boxShadow: "0 0 6px #2563EB", animation: "pulse 1.1s ease-in-out infinite" }} />
-        <span style={{ fontSize: "12px", color: "#9AA3B4", fontFamily: "IBM Plex Sans, sans-serif" }}>{CRAWL_CAPTIONS[phase]}</span>
+        <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: "var(--c-2563eb-bg)", boxShadow: "0 0 6px var(--c-2563eb-shadow)", animation: "pulse 1.1s ease-in-out infinite" }} />
+        <span style={{ fontSize: "12px", color: "var(--c-9aa3b4-text)", fontFamily: "IBM Plex Sans, sans-serif" }}>{CRAWL_CAPTIONS[phase]}</span>
       </div>
     </div>
   );

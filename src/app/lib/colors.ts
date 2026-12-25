@@ -1,14 +1,22 @@
 import { NODE_PALETTE } from "../constants";
 import type { GEdge, GNode } from "../types";
 
+const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
+
+/** Color at an alpha. Hex input gives rgba (safe for canvas); CSS variables use color-mix. */
 export function h2r(hex: string, a: number): string {
+  if (!isHex(hex)) return `color-mix(in srgb, ${hex} ${Math.round(a * 1000) / 10}%, transparent)`;
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
   return `rgba(${r},${g},${b},${a})`;
 }
 
+/** Same as h2r, but takes a two-digit hex alpha suffix such as "22". */
+export const withAlpha = (c: string, hexAlpha: string) => h2r(c, parseInt(hexAlpha, 16) / 255);
+
 export function lighten(hex: string, amt: number): string {
+  if (!isHex(hex)) return `color-mix(in srgb, ${hex}, white ${Math.round((amt / 255) * 100)}%)`;
   return `rgb(${Math.min(255, parseInt(hex.slice(1,3),16)+amt)},${Math.min(255, parseInt(hex.slice(3,5),16)+amt)},${Math.min(255, parseInt(hex.slice(5,7),16)+amt)})`;
 }
 

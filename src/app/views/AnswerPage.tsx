@@ -5,10 +5,50 @@ import { downloadTextFile } from "../lib/download";
 import { useIsMobile } from "../lib/useIsMobile";
 import type { RagResult, RichResponse, TransferRule } from "../types";
 import { API_BASE } from "../lib/api";
+import { withAlpha } from "../lib/colors";
+
+// Windows draws flag emoji as two letters, so turn them into the country code and show a real flag.
+const Flag = ({ emoji, width }: { emoji: string; width: number }) => {
+  const code = [...emoji].map((c) => String.fromCharCode(c.codePointAt(0)! - 0x1f1e6 + 97)).join("");
+  if (!/^[a-z]{2}$/.test(code)) return <span>{emoji}</span>;
+  return <img src={`https://flagcdn.com/${code}.svg`} alt="" width={width} height={Math.round(width * 2 / 3)}
+    style={{ objectFit: "cover", borderRadius: "2px", border: "1px solid var(--ui-line)", flexShrink: 0 }} />;
+};
+
+// The server gives a default rating when it has no provisions for a country.
+const hasNoData = (r: { summary: string }) => /^no cross-border/i.test(r.summary);
+
+// One plain-language reading of the comparison. Countries with no provisions on file are
+// named separately, because their rating is a default and not a finding.
+const compareSummary = (rules: { name: string; friction: string; summary: string }[]) => {
+  const list = new Intl.ListFormat("en", { type: "conjunction" });
+  const empty = rules.filter(hasNoData);
+  const parts = ["High", "Medium", "Low"].flatMap((level) => {
+    const names = rules.filter((r) => r.friction === level && !empty.includes(r)).map((r) => r.name);
+    return names.length ? [`${list.format(names)} ${names.length > 1 ? "show" : "shows"} ${level.toLowerCase()} friction for moving data out.`] : [];
+  });
+  if (empty.length) parts.push(`Transfer rules for ${list.format(empty.map((r) => r.name))} have not been added yet.`);
+  return parts.join(" ");
+};
+
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "source"; } };
+// A PDF read as plain text leaves replacement characters behind; do not quote that as law.
+const isUnreadable = (t: string) => (t.match(/\uFFFD/g)?.length ?? 0) > 3;
+// Drop a leading section number that the heading above already shows.
+const quoteText = (t: string, section: string) => {
+  const num = section.replace(/^Section\s+/i, "");
+  return num && t.startsWith(num + " ") ? t.slice(num.length + 1) : t;
+};
+
+// A source filed under several agreements arrives as "A // B // C": show the first and count the rest.
+const shortTitle = (t: string) => {
+  const [first, ...rest] = t.split(" // ");
+  return rest.length ? `${first} +${rest.length} more` : first;
+};
 
 export const SME_RICH_RESPONSE: RichResponse = {
   summary: "Yes — you can store Filipino users’ health data on AWS Singapore, but only under strict compliance conditions. The Philippine Data Privacy Act classifies health data as sensitive personal information, making cross-border storage permissible only with strong safeguards.",
-  verdict: { label: "Conditionally Permitted", color: "#B45309", bg: "rgba(245,158,11,0.09)" },
+  verdict: { label: "Conditionally Permitted", color: "var(--c-b45309-text)", bg: "var(--c-f59e0b-090-bg)" },
   sections: [
     {
       heading: "You are allowed if you implement",
@@ -107,7 +147,6 @@ export const ARTICLE = {
     { offense:"Processing for unauthorized purposes (sensitive PII)", penalty:"2–7 years imprisonment + ₱500,000–₱2,000,000", ref:"§ 28" },
     { offense:"Concealment of a security breach involving sensitive PII", penalty:"1.5–5 years imprisonment + ₱500,000–₱1,000,000", ref:"§ 30" },
   ],
-  tags: ["Data Privacy", "R.A. 10173", "Cross-Border", "Health Data", "NPC"],
 };
 
 // Real cited provisions (rendered as the "notes" thread)
@@ -120,7 +159,7 @@ export const CITED_PROVISIONS = [
 export function AnswerPage({ query, onBack, onSimulate, result }: { query: string; onBack: () => void; onSimulate: () => void; result?: RagResult|null }) {
   const r = SME_RICH_RESPONSE;
   const serif = "Georgia, 'Times New Roman', serif";
-  const frictionColor:Record<string,string>={Low:"#34D399",Medium:"#F59E0B",High:"#F87171"};
+  const frictionColor:Record<string,string>={Low:"var(--c-34d399-text)",Medium:"var(--c-f59e0b-text)",High:"var(--c-f87171-text)"};
   const A = ARTICLE;
   const isMobile = useIsMobile();
 
@@ -167,11 +206,11 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
   };
 
   return (
-    <div className="aila-dark-page" style={{position:"absolute",inset:0,background:"#0B0F17",overflowY:"auto",zIndex:50,fontFamily:"Inter, sans-serif"}}>
+    <div className="aila-dark-page" style={{position:"absolute",inset:0,background:"var(--c-0b0f17-bg)",overflowY:"auto",zIndex:50,fontFamily:"Inter, sans-serif"}}>
       {/* ===== CLEAN HEADER ===== */}
-      <div style={{position:"sticky",top:0,zIndex:20,background:"rgba(9,12,18,0.82)",backdropFilter:"blur(12px)",borderBottom:"1px solid rgba(255,255,255,0.1)"}}>
+      <div style={{position:"sticky",top:0,zIndex:20,background:"var(--c-090c12-820-bg)",backdropFilter:"blur(12px)",borderBottom:"1px solid var(--c-ffffff-100-border)"}}>
         <div style={{maxWidth:"1080px",margin:"0 auto",padding:"14px 28px",display:"flex",alignItems:"center",gap:"16px"}}>
-          <button onClick={onBack} style={{display:"flex",alignItems:"center",gap:"7px",fontSize:"13px",fontWeight:500,color:"#AEB6C6",background:"none",border:"none",cursor:"pointer"}}>
+          <button onClick={onBack} style={{display:"flex",alignItems:"center",gap:"7px",fontSize:"13px",fontWeight:500,color:"var(--c-aeb6c6-text)",background:"none",border:"none",cursor:"pointer"}}>
             <ChevronLeft size={16}/> Back to Assistant
           </button>
           <div style={{flex:1}}/>
@@ -180,27 +219,26 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
       </div>
 
       {/* ===== HERO ===== */}
-      <div style={{position:"relative",minHeight:"360px",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",background:"linear-gradient(135deg,#0F1E33 0%,#2563EB 55%,#334155 100%)"}}>
-        <div style={{position:"absolute",inset:0,background:"linear-gradient(180deg,rgba(15,23,42,0.35),rgba(15,23,42,0.62))"}}/>
+      <div style={{position:"relative",minHeight:"360px",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden",background:"#14306b"}}>
         <div style={{position:"relative",textAlign:"center",padding:"56px 28px",maxWidth:"760px"}}>
-          <span style={{display:"inline-block",fontSize:"10px",fontWeight:700,letterSpacing:"0.18em",color:"#fff",border:"1px solid rgba(255,255,255,0.5)",borderRadius:"3px",padding:"5px 12px",marginBottom:"22px"}}>
+          <span style={{display:"inline-block",fontSize:"10px",fontWeight:700,letterSpacing:"0.18em",color:"#fff",border:"1px solid rgba(255,255,255,0.6)",borderRadius:"3px",padding:"5px 12px",marginBottom:"22px"}}>
             {result ? (result.grounded ? "GROUNDED ANSWER" : "LOW-CONFIDENCE ANSWER") : "DATA PRIVACY"}
           </span>
           <h1 style={{fontFamily:serif,fontSize:isMobile?"26px":"42px",lineHeight:1.2,fontWeight:700,color:"#fff",margin:"0 0 22px",letterSpacing:"-0.01em"}}>{query}</h1>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:"22px",color:"rgba(255,255,255,0.85)",fontSize:"12px"}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:"22px",color:"rgba(255,255,255,0.88)",fontSize:"12px"}}>
             {result ? (
               <>
                 <span>{Math.round(result.confidence*100)}% confidence</span>
                 <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}><MessageCircle size={13}/> {result.citations.length} citations</span>
                 <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}>{result.retrieved} excerpts retrieved</span>
-                {!!result.sourcesAdded&&<span style={{display:"inline-flex",alignItems:"center",gap:"6px",border:"1px solid rgba(255,255,255,0.35)",borderRadius:"20px",padding:"3px 10px"}}><Globe size={12}/> {result.sourcesAdded} scraped live</span>}
+                {!!result.sourcesAdded&&<span style={{display:"inline-flex",alignItems:"center",gap:"6px",border:"1px solid rgba(255,255,255,0.45)",borderRadius:"20px",padding:"3px 10px"}}><Globe size={12}/> {result.sourcesAdded} scraped live</span>}
               </>
             ) : (
               <>
                 <span>{A.date}</span>
                 <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}><Eye size={13}/> {A.views}</span>
                 <span style={{display:"inline-flex",alignItems:"center",gap:"6px"}}><MessageCircle size={13}/> {CITED_PROVISIONS.length}</span>
-                <span style={{display:"inline-flex",alignItems:"center",gap:"6px",border:"1px solid rgba(255,255,255,0.35)",borderRadius:"20px",padding:"4px 12px"}}><Share2 size={12}/> Share</span>
+                <span style={{display:"inline-flex",alignItems:"center",gap:"6px",border:"1px solid rgba(255,255,255,0.45)",borderRadius:"20px",padding:"4px 12px"}}><Share2 size={12}/> Share</span>
               </>
             )}
           </div>
@@ -211,14 +249,14 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
       <div style={{maxWidth:"940px",margin:"0 auto",padding:"56px 28px 0"}}>
         <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"190px 1fr",gap:isMobile?"22px":"44px",alignItems:"start"}}>
           {/* author card */}
-          <aside style={{position:"sticky",top:"28px",textAlign:"center",borderRight:"1px solid rgba(255,255,255,0.08)",paddingRight:"24px"}}>
-            <div style={{width:"72px",height:"72px",borderRadius:"50%",margin:"0 auto 14px",background:"linear-gradient(135deg,#2563EB,#2563EB)",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:700,fontSize:"22px",fontFamily:serif}}>{A.author.initials}</div>
-            <p style={{fontSize:"11px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"#EEF1F7",margin:"0 0 3px"}}>{A.author.name}</p>
-            <p style={{fontSize:"11px",color:"#94A3B8",margin:"0 0 14px"}}>{A.author.role}</p>
+          <aside style={{position:"sticky",top:"28px",textAlign:"center",borderRight:"1px solid var(--c-ffffff-080-border)",paddingRight:"24px"}}>
+            <div style={{width:"72px",height:"72px",borderRadius:"50%",margin:"0 auto 14px",background:"linear-gradient(135deg,var(--c-2563eb-bg),var(--c-2563eb-bg))",display:"flex",alignItems:"center",justifyContent:"center",color:"var(--c-ffffff-on)",fontWeight:700,fontSize:"22px",fontFamily:serif}}>{A.author.initials}</div>
+            <p style={{fontSize:"11px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"var(--c-eef1f7-text)",margin:"0 0 3px"}}>{A.author.name}</p>
+            <p style={{fontSize:"11px",color:"var(--c-94a3b8-text)",margin:"0 0 14px"}}>{A.author.role}</p>
             <div style={{display:"flex",justifyContent:"center",gap:"8px",marginBottom:"16px"}}>
-              {["f","t","in"].map(s=>(<span key={s} style={{width:"24px",height:"24px",borderRadius:"50%",border:"1px solid rgba(255,255,255,0.12)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"10px",color:"#9AA3B4"}}>{s}</span>))}
+              {["f","t","in"].map(s=>(<span key={s} style={{width:"24px",height:"24px",borderRadius:"50%",border:"1px solid var(--c-ffffff-120-border)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"10px",color:"var(--c-9aa3b4-text)"}}>{s}</span>))}
             </div>
-            <span style={{display:"inline-block",fontSize:"10px",fontWeight:700,letterSpacing:"0.12em",color:"#60A5FA",borderBottom:"1px solid rgba(29,78,216,0.3)",paddingBottom:"3px",marginBottom:"18px",cursor:"default"}}>ALL SOURCES</span>
+            <span style={{display:"inline-block",fontSize:"10px",fontWeight:700,letterSpacing:"0.12em",color:"var(--c-60a5fa-text)",borderBottom:"1px solid var(--c-1d4ed8-300-border)",paddingBottom:"3px",marginBottom:"18px",cursor:"default"}}>ALL SOURCES</span>
             <div style={{fontSize:"10px",fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",color:r.verdict.color,background:r.verdict.bg,padding:"6px 8px",borderRadius:"6px",lineHeight:1.4}}>
               {result ? `${Math.round(result.confidence*100)}% confidence` : r.verdict.label}
             </div>
@@ -230,26 +268,26 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
               <>
                 {/* verdict */}
                 {result.verdict&&(
-                  <div style={{display:"inline-block",fontSize:"11px",fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",color:"#60A5FA",background:"rgba(30,58,95,0.08)",border:"1px solid rgba(30,58,95,0.2)",borderRadius:"20px",padding:"5px 12px",marginBottom:"16px",fontFamily:"IBM Plex Sans, sans-serif"}}>{result.verdict}</div>
+                  <div style={{display:"inline-block",fontSize:"11px",fontWeight:700,letterSpacing:"0.06em",textTransform:"uppercase",color:"var(--c-60a5fa-text)",background:"var(--c-1e3a5f-080-bg)",border:"1px solid var(--c-1e3a5f-200-border)",borderRadius:"20px",padding:"5px 12px",marginBottom:"16px",fontFamily:"IBM Plex Sans, sans-serif"}}>{result.verdict}</div>
                 )}
                 {/* direct answer */}
-                <p style={{fontSize:"18px",lineHeight:1.75,color:"#DCE2EC",margin:"0 0 24px",fontFamily:serif}}>{result.summary||result.answer}</p>
+                <p style={{fontSize:"18px",lineHeight:1.75,color:"var(--c-dce2ec-text)",margin:"0 0 24px",fontFamily:serif}}>{result.summary||result.answer}</p>
                 {!result.grounded&&(
-                  <div style={{fontSize:"13px",color:"#FCD34D",background:"rgba(245,158,11,0.1)",border:"1px solid rgba(245,158,11,0.25)",borderRadius:"8px",padding:"10px 14px",marginBottom:"24px"}}>
+                  <div style={{fontSize:"13px",color:"var(--c-fcd34d-text)",background:"var(--c-f59e0b-100-bg)",border:"1px solid var(--c-f59e0b-250-border)",borderRadius:"8px",padding:"10px 14px",marginBottom:"24px"}}>
                     ⚠ Limited evidence in the corpus for this question — treat the answer as indicative and verify against the cited sources.
                   </div>
                 )}
                 {/* key points */}
                 {result.keyPoints&&result.keyPoints.length>0&&(
                   <div style={{marginBottom:"24px"}}>
-                    <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"#EEF1F7",margin:"0 0 12px"}}>Key Points</h2>
+                    <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 12px"}}>{/condition/i.test(result.verdict??"")?"Conditions to meet":"Key Points"}</h2>
                     <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
                       {result.keyPoints.map((kp,i)=>(
                         <div key={i} style={{display:"flex",gap:"12px"}}>
-                          <span style={{flexShrink:0,width:"22px",height:"22px",borderRadius:"50%",background:"rgba(30,58,95,0.08)",color:"#60A5FA",fontSize:"11px",fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"JetBrains Mono, monospace"}}>{i+1}</span>
+                          <span style={{flexShrink:0,width:"22px",height:"22px",borderRadius:"50%",background:"var(--c-1e3a5f-080-bg)",color:"var(--c-60a5fa-text)",fontSize:"11px",fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"JetBrains Mono, monospace"}}>{i+1}</span>
                           <div>
-                            <p style={{fontSize:"14px",fontWeight:700,color:"#EEF1F7",margin:"0 0 2px"}}>{kp.heading}{kp.citations&&kp.citations.length>0&&<span style={{fontSize:"11px",fontWeight:600,color:"#60A5FA",marginLeft:"6px"}}>{kp.citations.map(n=>`[${n}]`).join("")}</span>}</p>
-                            {kp.detail&&<p style={{fontSize:"14px",lineHeight:1.65,color:"#AEB6C6",margin:0}}>{kp.detail}</p>}
+                            <p style={{fontSize:"14px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 2px"}}>{kp.heading}{kp.citations&&kp.citations.length>0&&<span style={{fontSize:"11px",fontWeight:600,color:"var(--c-60a5fa-text)",marginLeft:"6px"}}>{kp.citations.map(n=>`[${n}]`).join("")}</span>}</p>
+                            {kp.detail&&<p style={{fontSize:"14px",lineHeight:1.65,color:"var(--c-aeb6c6-text)",margin:0}}>{kp.detail}</p>}
                           </div>
                         </div>
                       ))}
@@ -260,66 +298,31 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
                 {((result.risks&&result.risks.length>0)||(result.recommendations&&result.recommendations.length>0))&&(
                   <div style={{display:"grid",gridTemplateColumns:(!isMobile&&result.risks?.length&&result.recommendations?.length)?"1fr 1fr":"1fr",gap:"14px",marginBottom:"28px"}}>
                     {result.risks&&result.risks.length>0&&(
-                      <div style={{borderRadius:"10px",padding:"14px 16px",background:"rgba(185,28,28,0.05)",border:"1px solid rgba(185,28,28,0.18)"}}>
-                        <p style={{fontSize:"11px",fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#F87171",margin:"0 0 8px",fontFamily:"IBM Plex Sans, sans-serif"}}>Risks</p>
+                      <div style={{borderRadius:"10px",padding:"14px 16px",background:"var(--c-b91c1c-050-bg)",border:"1px solid var(--c-b91c1c-180-border)"}}>
+                        <p style={{fontSize:"11px",fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"var(--c-f87171-text)",margin:"0 0 8px",fontFamily:"IBM Plex Sans, sans-serif"}}>Risks</p>
                         <ul style={{margin:0,paddingLeft:"16px",display:"flex",flexDirection:"column",gap:"5px"}}>
-                          {result.risks.map((x,i)=>(<li key={i} style={{fontSize:"13px",lineHeight:1.55,color:"#FCA5A5"}}>{x}</li>))}
+                          {result.risks.map((x,i)=>(<li key={i} style={{fontSize:"13px",lineHeight:1.55,color:"var(--c-fca5a5-text)"}}>{x}</li>))}
                         </ul>
                       </div>
                     )}
                     {result.recommendations&&result.recommendations.length>0&&(
-                      <div style={{borderRadius:"10px",padding:"14px 16px",background:"rgba(4,120,87,0.05)",border:"1px solid rgba(4,120,87,0.18)"}}>
-                        <p style={{fontSize:"11px",fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#34D399",margin:"0 0 8px",fontFamily:"IBM Plex Sans, sans-serif"}}>Recommendations</p>
+                      <div style={{borderRadius:"10px",padding:"14px 16px",background:"var(--c-047857-050-bg)",border:"1px solid var(--c-047857-180-border)"}}>
+                        <p style={{fontSize:"11px",fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"var(--c-34d399-text)",margin:"0 0 8px",fontFamily:"IBM Plex Sans, sans-serif"}}>Recommendations</p>
                         <ul style={{margin:0,paddingLeft:"16px",display:"flex",flexDirection:"column",gap:"5px"}}>
-                          {result.recommendations.map((x,i)=>(<li key={i} style={{fontSize:"13px",lineHeight:1.55,color:"#6EE7B7"}}>{x}</li>))}
+                          {result.recommendations.map((x,i)=>(<li key={i} style={{fontSize:"13px",lineHeight:1.55,color:"var(--c-6ee7b7-text)"}}>{x}</li>))}
                         </ul>
                       </div>
                     )}
                   </div>
                 )}
-                <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"#EEF1F7",margin:"0 0 4px"}}>Evidence Viewer</h2>
-                <p style={{fontSize:"12px",color:"#94A3B8",margin:"0 0 14px"}}>Source text on the left, the extracted citation on the right — audit each claim against its origin.</p>
-                {/* column headers */}
-                <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:"12px",marginBottom:"6px"}}>
-                  <span style={{fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"#94A3B8",fontFamily:"IBM Plex Sans, sans-serif"}}>Source Excerpt</span>
-                  <span style={{fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"#94A3B8",fontFamily:"IBM Plex Sans, sans-serif"}}>Extracted Evidence</span>
-                </div>
-                <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
-                  {result.citations.map(c=>(
-                    <div key={c.n} style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:"12px",border:"1px solid rgba(255,255,255,0.1)",borderRadius:"10px",overflow:"hidden"}}>
-                      {/* LEFT — verbatim source */}
-                      <div style={{padding:"12px 14px",borderRight:"1px solid rgba(255,255,255,0.1)",background:"#0B0F17"}}>
-                        <div style={{display:"flex",alignItems:"center",gap:"6px",marginBottom:"6px"}}>
-                          <span style={{fontSize:"11px",fontWeight:700,color:"#fff",background:"#2563EB",borderRadius:"5px",padding:"1px 7px",fontFamily:"JetBrains Mono, monospace"}}>[{c.n}]</span>
-                          <span style={{fontSize:"10px",color:"#94A3B8",fontFamily:"JetBrains Mono, monospace"}}>{(()=>{try{return new URL(c.url).hostname;}catch{return "source";}})()}</span>
-                        </div>
-                        <p style={{fontSize:"12px",lineHeight:1.65,color:"#AEB6C6",margin:0,fontFamily:"Georgia, serif",fontStyle:"italic"}}>&ldquo;{c.snippet}&rdquo;</p>
-                      </div>
-                      {/* RIGHT — structured extraction */}
-                      <div style={{padding:"12px 14px"}}>
-                        <p style={{fontSize:"13px",fontWeight:600,color:"#EEF1F7",margin:"0 0 2px"}}>{c.instrument}{c.live&&<span style={{marginLeft:"6px",fontSize:"9px",fontWeight:700,letterSpacing:"0.05em",padding:"1px 5px",borderRadius:"20px",background:"rgba(4,120,87,0.1)",color:"#34D399",verticalAlign:"middle"}}>LIVE</span>}</p>
-                        <p style={{fontSize:"11px",color:"#9AA3B4",margin:"0 0 8px"}}>{c.jurisdiction}</p>
-                        <div style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"8px"}}>
-                          <div style={{flex:1,height:"4px",borderRadius:"4px",background:"rgba(255,255,255,0.1)",overflow:"hidden"}}>
-                            <div style={{height:"100%",width:`${Math.round(c.score*100)}%`,background:"#2563EB"}}/>
-                          </div>
-                          <span style={{fontSize:"10px",color:"#9AA3B4",fontFamily:"JetBrains Mono, monospace"}}>{Math.round(c.score*100)}% match</span>
-                        </div>
-                        <a href={c.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",alignItems:"center",gap:"5px",fontSize:"11px",fontWeight:600,color:"#60A5FA",textDecoration:"none"}}>
-                          <Link size={11}/> Open source ↗
-                        </a>
-                      </div>
-                    </div>
-                  ))}
-                </div>
               </>
             ) : (
               <>
-                <p style={{fontSize:"18px",lineHeight:1.7,color:"#DCE2EC",margin:"0 0 34px",fontFamily:serif}}>{A.lead}</p>
+                <p style={{fontSize:"18px",lineHeight:1.7,color:"var(--c-dce2ec-text)",margin:"0 0 34px",fontFamily:serif}}>{A.lead}</p>
                 {A.body.map((s,i)=>(
                   <div key={i} style={{marginBottom:"30px"}}>
-                    <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"#EEF1F7",margin:"0 0 12px"}}>{s.heading}</h2>
-                    {s.paras.map((p,j)=>(<p key={j} style={{fontSize:"15px",lineHeight:1.78,color:"#C4CCD9",margin:"0 0 14px"}}>{p}</p>))}
+                    <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 12px"}}>{s.heading}</h2>
+                    {s.paras.map((p,j)=>(<p key={j} style={{fontSize:"15px",lineHeight:1.78,color:"var(--c-c4ccd9-text)",margin:"0 0 14px"}}>{p}</p>))}
                   </div>
                 ))}
               </>
@@ -333,29 +336,29 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
       <div style={{maxWidth:"940px",margin:"24px auto 0",padding:"0 28px"}}>
         <div style={{position:"relative"}}>
           {/* document exhibit */}
-          <div style={{border:"1px solid rgba(255,255,255,0.1)",borderRadius:"6px",overflow:"hidden",background:"#0F1522"}}>
-            <div style={{display:"flex",alignItems:"center",gap:"10px",padding:"12px 18px",borderBottom:"1px solid rgba(255,255,255,0.08)"}}>
-              <FileText size={14} style={{color:"#F87171"}}/>
-              <span style={{fontSize:"12px",fontWeight:600,color:"#E2E8F0"}}>{PDF_SNIPPET.filename}</span>
-              <span style={{fontSize:"11px",color:"rgba(255,255,255,0.4)"}}>· {PDF_SNIPPET.section}</span>
+          <div style={{border:"1px solid var(--c-ffffff-100-border)",borderRadius:"6px",overflow:"hidden",background:"var(--c-0f1522-bg)"}}>
+            <div style={{display:"flex",alignItems:"center",gap:"10px",padding:"12px 18px",borderBottom:"1px solid var(--c-ffffff-080-border)"}}>
+              <FileText size={14} style={{color:"var(--c-f87171-text)"}}/>
+              <span style={{fontSize:"12px",fontWeight:600,color:"var(--c-e2e8f0-text)"}}>{PDF_SNIPPET.filename}</span>
+              <span style={{fontSize:"11px",color:"var(--c-ffffff-400-text)"}}>· {PDF_SNIPPET.section}</span>
             </div>
             <div style={{padding:"20px 22px 24px 200px",fontFamily:"JetBrains Mono, monospace",fontSize:"12px",lineHeight:1.9}}>
               {PDF_SNIPPET.lines.map((ln,i)=>(
-                <div key={i} style={{display:"flex",gap:"14px",background:ln.hl?"rgba(250,204,21,0.16)":"transparent",margin:"0 -8px",padding:"0 8px",borderRadius:"3px"}}>
-                  <span style={{color:"rgba(255,255,255,0.25)",userSelect:"none",minWidth:"18px",textAlign:"right"}}>{i+1}</span>
-                  <span style={{color:ln.hl?"#FDE68A":"rgba(226,232,240,0.7)",whiteSpace:"pre"}}>{ln.t}</span>
+                <div key={i} style={{display:"flex",gap:"14px",background:ln.hl?"var(--c-facc15-160-bg)":"transparent",margin:"0 -8px",padding:"0 8px",borderRadius:"3px"}}>
+                  <span style={{color:"var(--c-ffffff-250-text)",userSelect:"none",minWidth:"18px",textAlign:"right"}}>{i+1}</span>
+                  <span style={{color:ln.hl?"var(--c-fde68a-text)":"var(--c-e2e8f0-700-text)",whiteSpace:"pre"}}>{ln.t}</span>
                 </div>
               ))}
             </div>
           </div>
           {/* pull-quote card */}
-          <div style={{position:"absolute",top:"54px",left:"0",width:"190px",background:"#0B0F17",border:"1px solid rgba(15,23,42,0.1)",borderRadius:"4px",padding:"18px 18px 16px",boxShadow:"0 16px 40px rgba(15,23,42,0.18)"}}>
-            <p style={{fontFamily:serif,fontStyle:"italic",fontSize:"14px",lineHeight:1.55,color:"#DCE2EC",margin:"0 0 12px"}}>{A.pullQuote.text}</p>
-            <p style={{fontSize:"10px",color:"#94A3B8",margin:0,lineHeight:1.4}}>{A.pullQuote.cite}</p>
+          <div style={{position:"absolute",top:"54px",left:"0",width:"190px",background:"var(--c-0b0f17-bg)",border:"1px solid var(--c-0f172a-100-border)",borderRadius:"4px",padding:"18px 18px 16px",boxShadow:"0 16px 40px var(--c-0f172a-180-shadow)"}}>
+            <p style={{fontFamily:serif,fontStyle:"italic",fontSize:"14px",lineHeight:1.55,color:"var(--c-dce2ec-text)",margin:"0 0 12px"}}>{A.pullQuote.text}</p>
+            <p style={{fontSize:"10px",color:"var(--c-94a3b8-text)",margin:0,lineHeight:1.4}}>{A.pullQuote.cite}</p>
           </div>
           {/* arrows */}
-          <button style={{position:"absolute",left:"-18px",top:"50%",transform:"translateY(-50%)",width:"40px",height:"40px",borderRadius:"50%",background:"#0B0F17",border:"1px solid rgba(255,255,255,0.1)",boxShadow:"0 6px 18px rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><ChevronLeft size={18} style={{color:"#AEB6C6"}}/></button>
-          <button style={{position:"absolute",right:"-18px",top:"50%",transform:"translateY(-50%)",width:"40px",height:"40px",borderRadius:"50%",background:"#0B0F17",border:"1px solid rgba(255,255,255,0.1)",boxShadow:"0 6px 18px rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><ChevronRight size={18} style={{color:"#AEB6C6"}}/></button>
+          <button style={{position:"absolute",left:"-18px",top:"50%",transform:"translateY(-50%)",width:"40px",height:"40px",borderRadius:"50%",background:"var(--c-0b0f17-bg)",border:"1px solid var(--c-ffffff-100-border)",boxShadow:"0 6px 18px var(--c-ffffff-100-shadow)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><ChevronLeft size={18} style={{color:"var(--c-aeb6c6-text)"}}/></button>
+          <button style={{position:"absolute",right:"-18px",top:"50%",transform:"translateY(-50%)",width:"40px",height:"40px",borderRadius:"50%",background:"var(--c-0b0f17-bg)",border:"1px solid var(--c-ffffff-100-border)",boxShadow:"0 6px 18px var(--c-ffffff-100-shadow)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><ChevronRight size={18} style={{color:"var(--c-aeb6c6-text)"}}/></button>
         </div>
       </div>
 
@@ -363,21 +366,21 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
       <div style={{maxWidth:"940px",margin:"0 auto",padding:"56px 28px 0"}}>
         <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"190px 1fr",gap:isMobile?"22px":"44px",alignItems:"start"}}>
           {/* side thumb + caption */}
-          <aside style={{textAlign:"left",borderRight:"1px solid rgba(255,255,255,0.08)",paddingRight:"24px"}}>
-            <div style={{width:"100%",height:"110px",borderRadius:"4px",background:"linear-gradient(135deg,#141B2A,#0C1119)",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:"12px"}}>
-              <Scale size={30} style={{color:"rgba(15,23,42,0.25)"}}/>
+          <aside style={{textAlign:"left",borderRight:"1px solid var(--c-ffffff-080-border)",paddingRight:"24px"}}>
+            <div style={{width:"100%",height:"110px",borderRadius:"4px",background:"linear-gradient(135deg,var(--c-141b2a-bg),var(--c-0c1119-bg))",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:"12px"}}>
+              <Scale size={30} style={{color:"var(--c-0f172a-250-text)"}}/>
             </div>
-            <p style={{fontSize:"11px",color:"#9AA3B4",lineHeight:1.55,margin:"0 0 12px"}}>{A.history.sideCaption}</p>
-            <span style={{display:"inline-flex",alignItems:"center",gap:"5px",fontSize:"10px",fontWeight:700,letterSpacing:"0.08em",color:"#60A5FA",cursor:"default"}}><ChevronRight size={11}/> {A.history.sideLabel}</span>
+            <p style={{fontSize:"11px",color:"var(--c-9aa3b4-text)",lineHeight:1.55,margin:"0 0 12px"}}>{A.history.sideCaption}</p>
+            <span style={{display:"inline-flex",alignItems:"center",gap:"5px",fontSize:"10px",fontWeight:700,letterSpacing:"0.08em",color:"var(--c-60a5fa-text)",cursor:"default"}}><ChevronRight size={11}/> {A.history.sideLabel}</span>
           </aside>
           {/* text */}
           <div>
-            <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"#EEF1F7",margin:"0 0 12px"}}>Regulatory Background</h2>
-            {A.history.paras.map((p,i)=>(<p key={i} style={{fontSize:"15px",lineHeight:1.78,color:"#C4CCD9",margin:"0 0 14px"}}>{p}</p>))}
-            <h2 style={{fontFamily:serif,fontSize:"27px",fontWeight:700,color:"#EEF1F7",lineHeight:1.3,margin:"28px 0 16px",paddingBottom:"16px",borderBottom:"1px solid rgba(15,23,42,0.1)"}}>{A.history.heading}</h2>
+            <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 12px"}}>Regulatory Background</h2>
+            {A.history.paras.map((p,i)=>(<p key={i} style={{fontSize:"15px",lineHeight:1.78,color:"var(--c-c4ccd9-text)",margin:"0 0 14px"}}>{p}</p>))}
+            <h2 style={{fontFamily:serif,fontSize:"27px",fontWeight:700,color:"var(--c-eef1f7-text)",lineHeight:1.3,margin:"28px 0 16px",paddingBottom:"16px",borderBottom:"1px solid var(--c-0f172a-100-border)"}}>{A.history.heading}</h2>
             {/* callout */}
-            <blockquote style={{margin:"24px 0",padding:"6px 0 6px 22px",borderLeft:"3px solid #2563EB"}}>
-              <p style={{fontFamily:serif,fontStyle:"italic",fontSize:"19px",lineHeight:1.55,color:"#EEF1F7",margin:0}}>{A.callout}</p>
+            <blockquote style={{margin:"24px 0",padding:"6px 0 6px 22px",borderLeft:"3px solid var(--c-2563eb-border)"}}>
+              <p style={{fontFamily:serif,fontStyle:"italic",fontSize:"19px",lineHeight:1.55,color:"var(--c-eef1f7-text)",margin:0}}>{A.callout}</p>
             </blockquote>
           </div>
         </div>
@@ -385,14 +388,14 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
 
       {/* ===== PENALTIES ===== */}
       <div style={{maxWidth:"940px",margin:"40px auto 0",padding:"0 28px"}}>
-        <div style={{maxWidth:"706px",marginLeft:"auto"}}>
-          <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"#EEF1F7",margin:"0 0 16px"}}>Penalties Under the Act</h2>
-          <div style={{border:"1px solid rgba(15,23,42,0.1)",borderRadius:"8px",overflow:"hidden"}}>
+        <div style={{marginLeft:isMobile?0:"234px"}}>
+          <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 16px"}}>Penalties Under the Act</h2>
+          <div style={{border:"1px solid var(--c-0f172a-100-border)",borderRadius:"8px",overflow:"hidden"}}>
             {A.penalties.map((p,i)=>(
-              <div key={i} style={{display:"flex",alignItems:"center",gap:"14px",padding:"14px 16px",borderBottom:i<A.penalties.length-1?"1px solid rgba(15,23,42,0.07)":"none"}}>
-                <span style={{fontSize:"11px",fontWeight:700,color:"#DC2626",fontFamily:"JetBrains Mono, monospace",minWidth:"34px"}}>{p.ref}</span>
-                <span style={{flex:1,fontSize:"13.5px",color:"#DCE2EC"}}>{p.offense}</span>
-                <span style={{fontSize:"12px",fontWeight:600,color:"#AEB6C6",textAlign:"right"}}>{p.penalty}</span>
+              <div key={i} style={{display:"flex",alignItems:"center",gap:"14px",padding:"14px 16px",borderBottom:i<A.penalties.length-1?"1px solid var(--c-0f172a-070-border)":"none"}}>
+                <span style={{fontSize:"11px",fontWeight:700,color:"var(--c-dc2626-text)",fontFamily:"JetBrains Mono, monospace",minWidth:"34px"}}>{p.ref}</span>
+                <span style={{flex:1,fontSize:"13.5px",color:"var(--c-dce2ec-text)"}}>{p.offense}</span>
+                <span style={{fontSize:"12px",fontWeight:600,color:"var(--c-aeb6c6-text)",textAlign:"right"}}>{p.penalty}</span>
               </div>
             ))}
           </div>
@@ -403,31 +406,31 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
       {/* ===== REGIONAL COMPARISON (live from /transfer-rules) ===== */}
       {regionRules.length>0 && (
       <div style={{maxWidth:"940px",margin:"56px auto 0",padding:"0 28px"}}>
-        <div style={{maxWidth:"706px",marginLeft:"auto"}}>
-          <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"#EEF1F7",margin:"0 0 6px"}}>How the Region Compares</h2>
-          <p style={{fontSize:"14px",color:"#9AA3B4",margin:"0 0 18px"}}>Cross-border transfer of sensitive data across ASEAN jurisdictions — derived from the validated corpus.</p>
+        <div style={{marginLeft:isMobile?0:"234px"}}>
+          <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 6px"}}>How the Region Compares</h2>
+          <p style={{fontSize:"14px",color:"var(--c-9aa3b4-text)",margin:"0 0 18px"}}>{compareSummary(regionRules)}</p>
           {focus && (
-            <div style={{border:"1.5px solid rgba(96,165,250,0.35)",borderRadius:"12px",padding:"15px 17px",marginBottom:"12px",background:"rgba(96,165,250,0.06)"}}>
+            <div style={{border:"1.5px solid var(--c-60a5fa-350-border)",borderRadius:"12px",padding:"15px 17px",marginBottom:"12px",background:"var(--c-60a5fa-060-bg)"}}>
               <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"7px"}}>
-                <span style={{fontSize:"19px"}}>{focus.flag}</span>
-                <span style={{fontSize:"14px",fontWeight:700,color:"#EEF1F7"}}>{focus.name}</span>
-                <span style={{fontSize:"10px",fontWeight:700,color:"#60A5FA",background:"rgba(96,165,250,0.14)",padding:"2px 8px",borderRadius:"20px",letterSpacing:"0.05em"}}>IN FOCUS</span>
+                <Flag emoji={focus.flag} width={26}/>
+                <span style={{fontSize:"14px",fontWeight:700,color:"var(--c-eef1f7-text)"}}>{focus.name}</span>
+                <span style={{fontSize:"10px",fontWeight:700,color:"var(--c-60a5fa-text)",background:"var(--c-60a5fa-140-bg)",padding:"2px 8px",borderRadius:"20px",letterSpacing:"0.05em"}}>IN FOCUS</span>
                 <div style={{flex:1}}/>
-                <span style={{fontSize:"11px",fontWeight:700,color:frictionColor[focus.friction]}}>{focus.friction} friction</span>
+                <span style={{fontSize:"11px",fontWeight:700,color:hasNoData(focus)?"var(--c-94a3b8-text)":frictionColor[focus.friction]}}>{hasNoData(focus)?"No data":`${focus.friction} friction`}</span>
               </div>
-              <p style={{fontSize:"13px",color:"#AEB6C6",margin:0,lineHeight:1.55}}>{focus.summary}</p>
+              <p style={{fontSize:"13px",color:"var(--c-aeb6c6-text)",margin:0,lineHeight:1.55}}>{focus.summary}</p>
             </div>
           )}
           <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":"1fr 1fr",gap:"12px"}}>
             {otherRules.map(c=>(
-              <div key={c.key} style={{border:"1px solid rgba(255,255,255,0.09)",borderRadius:"12px",padding:"14px",background:"#0B0F17"}}>
+              <div key={c.key} style={{border:"1px solid var(--c-ffffff-090-border)",borderRadius:"12px",padding:"14px",background:"var(--c-0b0f17-bg)"}}>
                 <div style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"7px"}}>
-                  <span style={{fontSize:"16px"}}>{c.flag}</span>
-                  <span style={{fontSize:"13px",fontWeight:700,color:"#EEF1F7"}}>{c.name}</span>
+                  <Flag emoji={c.flag} width={22}/>
+                  <span style={{fontSize:"13px",fontWeight:700,color:"var(--c-eef1f7-text)"}}>{c.name}</span>
                   <div style={{flex:1}}/>
-                  <span style={{fontSize:"10px",fontWeight:700,color:frictionColor[c.friction],background:frictionColor[c.friction]+"22",padding:"2px 8px",borderRadius:"20px"}}>{c.friction}</span>
+                  <span style={{fontSize:"10px",fontWeight:700,color:hasNoData(c)?"var(--c-94a3b8-text)":frictionColor[c.friction],background:hasNoData(c)?"var(--ui-line)":withAlpha(frictionColor[c.friction],"22"),padding:"2px 8px",borderRadius:"20px"}}>{hasNoData(c)?"No data":c.friction}</span>
                 </div>
-                <p style={{fontSize:"12px",color:"#9AA3B4",margin:0,lineHeight:1.55}}>{c.summary}</p>
+                <p style={{fontSize:"12px",color:"var(--c-9aa3b4-text)",margin:0,lineHeight:1.55}}>{c.summary}</p>
               </div>
             ))}
           </div>
@@ -437,45 +440,60 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
 
       {/* ===== TAGS + ACTIONS ===== */}
       <div style={{maxWidth:"940px",margin:"48px auto 0",padding:"0 28px"}}>
-        <div style={{maxWidth:"706px",marginLeft:"auto"}}>
-          <div style={{display:"flex",gap:"8px",flexWrap:"wrap",marginBottom:"20px"}}>
-            {A.tags.map(t=>(<span key={t} style={{fontSize:"10px",fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:"#9AA3B4",border:"1px solid rgba(15,23,42,0.14)",borderRadius:"4px",padding:"5px 10px"}}>{t}</span>))}
-          </div>
+        <div style={{marginLeft:isMobile?0:"234px"}}>
           <div style={{display:"flex",gap:"10px",flexWrap:"wrap"}}>
-            <button onClick={exportArticle} style={{display:"inline-flex",alignItems:"center",gap:"7px",fontSize:"12px",fontWeight:600,color:"#EEF1F7",background:"#0B0F17",border:"1px solid rgba(255,255,255,0.14)",borderRadius:"24px",padding:"8px 16px",cursor:"pointer"}}><Download size={14}/> Export</button>
-            <button onClick={shareArticle} style={{display:"inline-flex",alignItems:"center",gap:"7px",fontSize:"12px",fontWeight:600,color:"#fff",background:"#2563EB",border:"none",borderRadius:"24px",padding:"8px 18px",cursor:"pointer"}}><Share2 size={14}/> {copied?"Link copied!":"Share"}</button>
-            <button onClick={tweetArticle} style={{display:"inline-flex",alignItems:"center",gap:"7px",fontSize:"12px",fontWeight:600,color:"#fff",background:"#0EA5E9",border:"none",borderRadius:"24px",padding:"8px 18px",cursor:"pointer"}}><Share2 size={14}/> Tweet</button>
+            <button onClick={exportArticle} style={{display:"inline-flex",alignItems:"center",gap:"7px",fontSize:"12px",fontWeight:600,color:"var(--c-eef1f7-text)",background:"var(--c-0b0f17-bg)",border:"1px solid var(--c-ffffff-140-border)",borderRadius:"24px",padding:"8px 16px",cursor:"pointer"}}><Download size={14}/> Export</button>
+            <button onClick={shareArticle} style={{display:"inline-flex",alignItems:"center",gap:"7px",fontSize:"12px",fontWeight:600,color:"var(--c-ffffff-on)",background:"var(--c-2563eb-bg)",border:"none",borderRadius:"24px",padding:"8px 18px",cursor:"pointer"}}><Share2 size={14}/> {copied?"Link copied!":"Share"}</button>
+            <button onClick={tweetArticle} style={{display:"inline-flex",alignItems:"center",gap:"7px",fontSize:"12px",fontWeight:600,color:"var(--c-ffffff-on)",background:"var(--c-0ea5e9-bg)",border:"none",borderRadius:"24px",padding:"8px 18px",cursor:"pointer"}}><Share2 size={14}/> Tweet</button>
           </div>
         </div>
       </div>
 
-      {/* ===== CITED PROVISIONS (real, from result.citations) ===== */}
+      {/* ===== SOURCES: one card per cited document, on the same column as the answer ===== */}
       {provisions.length>0 && (
-      <div style={{background:"#0C1119",marginTop:"56px",borderTop:"1px solid rgba(255,255,255,0.07)"}}>
-        <div style={{maxWidth:"820px",margin:"0 auto",padding:"44px 28px 52px"}}>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:"10px",marginBottom:"32px"}}>
-            <h2 style={{fontFamily:serif,fontSize:"22px",fontWeight:700,color:"#EEF1F7",margin:0}}>Cited Provisions</h2>
-            <span style={{fontSize:"12px",fontWeight:700,color:"#fff",background:"#2563EB",borderRadius:"50%",width:"22px",height:"22px",display:"flex",alignItems:"center",justifyContent:"center"}}>{provisions.length}</span>
-          </div>
-          <div style={{display:"flex",flexDirection:"column",gap:"20px"}}>
-            {provisions.map((c)=>{
-              let host=""; try{ host=new URL(c.url).hostname; }catch{}
+      <div style={{maxWidth:"940px",margin:"56px auto 0",padding:"0 28px 56px"}}>
+        <div style={{marginLeft:isMobile?0:"234px"}}>
+          <h2 style={{fontFamily:serif,fontSize:"21px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 6px"}}>Sources</h2>
+          <p style={{color:"var(--c-9aa3b4-text)",fontSize:"14px",margin:"0 0 18px"}}>The exact wording behind each numbered claim. Open a document to check it.</p>
+          {/* lift, zoom the preview and nudge the arrow so the document header reads as a link */}
+          <style>{`
+            .src-card { transition: background .2s; }
+            .src-card img, .src-arrow { transition: transform .25s cubic-bezier(.22,1,.36,1); }
+            .src-card:hover, .src-card:focus-visible { background: var(--ui-line); }
+            .src-card:hover img, .src-card:focus-visible img { transform: scale(1.08); }
+            .src-card:hover .src-arrow, .src-card:focus-visible .src-arrow { transform: translateX(5px); }
+            @media (prefers-reduced-motion: reduce) { .src-card img, .src-arrow { transition: none; } .src-card:hover img, .src-card:focus-visible img { transform: none; } }
+          `}</style>
+          <div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+            {[...new Set(provisions.map(c=>c.url))].map(url=>{
+              const items=provisions.filter(c=>c.url===url);
+              const name=items[0].instrument.split(" · ")[0];
               return (
-                <div key={c.n} style={{display:"flex",gap:"14px"}}>
-                  <div style={{width:"38px",height:"38px",borderRadius:"50%",background:"#0B0F17",border:"1px solid rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,overflow:"hidden"}}>
-                    {host
-                      ? <img src={`https://www.google.com/s2/favicons?domain=${host}&sz=64`} alt="" width={20} height={20} style={{objectFit:"contain"}} onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none";}}/>
-                      : <span style={{fontSize:"11px",fontWeight:700,color:"#60A5FA"}}>{c.n}</span>}
-                  </div>
-                  <div style={{flex:1}}>
-                    <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"5px"}}>
-                      <span style={{fontSize:"12px",fontWeight:700,letterSpacing:"0.04em",textTransform:"uppercase",color:"#EEF1F7"}}>{c.instrument}</span>
-                      <span style={{fontSize:"11px",color:"#94A3B8",fontFamily:"JetBrains Mono, monospace"}}>{c.jurisdiction}</span>
-                      {c.live&&<span style={{fontSize:"9px",fontWeight:700,color:"#34D399",background:"rgba(52,211,153,0.14)",padding:"1px 6px",borderRadius:"10px"}}>LIVE</span>}
+                <div key={url} style={{borderRadius:"12px",overflow:"hidden",border:"1px solid var(--ui-line)",background:"var(--ui-surface)",boxShadow:"0 2px 8px rgba(15,23,42,.06)"}}>
+                  <a href={url} target="_blank" rel="noreferrer" className="src-card" style={{display:"flex",alignItems:"center",gap:"16px",padding:"14px 16px",textDecoration:"none",borderBottom:"1px solid var(--c-ffffff-100-border)"}}>
+                    <div style={{width:isMobile?"72px":"112px",height:isMobile?"48px":"72px",flexShrink:0,position:"relative",overflow:"hidden",borderRadius:"8px",border:"1px solid var(--c-ffffff-100-border)",display:"flex",alignItems:"center",justifyContent:"center",background:"var(--c-0c1119-bg)"}}>
+                      <img src={`https://www.google.com/s2/favicons?domain=${hostOf(url)}&sz=64`} alt="" width={28} height={28}/>
+                      <img src={`https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&meta=false&embed=screenshot.url`} alt="" loading="lazy"
+                        style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",objectPosition:"top"}}
+                        onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none";}}/>
                     </div>
-                    <p style={{fontSize:"14px",lineHeight:1.65,color:"#AEB6C6",margin:"0 0 6px",fontFamily:serif}}>{c.snippet}</p>
-                    <a href={c.url} target="_blank" rel="noreferrer" style={{fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",color:"#60A5FA",textDecoration:"none"}}>View Source ↗</a>
-                  </div>
+                    <div style={{flex:1,minWidth:0}}>
+                      <h3 title={name} style={{fontFamily:serif,fontSize:"16px",fontWeight:700,color:"var(--c-eef1f7-text)",lineHeight:1.4,margin:"0 0 4px"}}>{shortTitle(name)}</h3>
+                      <p style={{fontSize:"12px",color:"var(--c-94a3b8-text)",margin:0}}>{items[0].jurisdiction} · {hostOf(url)} · {items.length} {items.length===1?"excerpt":"excerpts"}{items.some(c=>c.live)?" · Live source":""}</p>
+                    </div>
+                    <span style={{display:"inline-flex",alignItems:"center",gap:"4px",flexShrink:0,fontSize:"12px",fontWeight:600,color:"var(--c-60a5fa-text)"}}>{isMobile?"":"Open source"} <ChevronRight size={14} className="src-arrow"/></span>
+                  </a>
+                  {items.map((c,i)=>{ const section=c.instrument.split(" · ").slice(1).join(" · "); return (
+                    <div key={c.n} style={{display:"flex",gap:"14px",padding:"16px",borderTop:i?"1px solid var(--ui-line)":"none"}}>
+                      <span style={{flexShrink:0,width:"24px",height:"24px",borderRadius:"6px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:700,color:"var(--c-60a5fa-text)",background:"var(--c-60a5fa-140-bg)",fontFamily:"JetBrains Mono, monospace"}}>{c.n}</span>
+                      <div style={{minWidth:0}}>
+                        {section&&<p style={{fontSize:"13px",fontWeight:700,color:"var(--c-eef1f7-text)",margin:"0 0 3px"}}>{section}</p>}
+                        {isUnreadable(c.snippet)
+                          ?<p style={{fontSize:"13px",lineHeight:1.65,color:"var(--c-94a3b8-text)",margin:0,fontStyle:"italic"}}>This text could not be read from the file. Open the source to see it.</p>
+                          :<p style={{fontSize:"14px",lineHeight:1.7,color:"var(--c-aeb6c6-text)",margin:0,fontFamily:serif}}>{quoteText(c.snippet,section)}</p>}
+                      </div>
+                    </div>
+                  ); })}
                 </div>
               );
             })}
@@ -484,56 +502,18 @@ export function AnswerPage({ query, onBack, onSimulate, result }: { query: strin
       </div>
       )}
 
-      {/* ===== RELATED ANALYSIS (dark) — real cited sources for this answer ===== */}
-      {(() => {
-        const GRAD = [["#FEE2E2","#FECACA","#DC2626"],["#FFEDD5","#FED7AA","#EA580C"],["#DBEAFE","#BFDBFE","#2563EB"]];
-        const cites = (result?.citations ?? []).slice(0, 3);
-        if (!cites.length) return null; // no fabricated "related" cards when there's nothing real to show
-        return (
-          <div style={{background:"#111827"}}>
-            <div style={{maxWidth:"1080px",margin:"0 auto",padding:"48px 28px 56px"}}>
-              <h2 style={{fontFamily:serif,fontSize:"22px",fontWeight:700,color:"#fff",textAlign:"center",margin:"0 0 8px"}}>Related Sources</h2>
-              <p style={{textAlign:"center",color:"#94A3B8",fontSize:"12px",margin:"0 0 32px"}}>The official sources this analysis is grounded in — open to verify each claim.</p>
-              <div style={{display:"grid",gridTemplateColumns:isMobile?"1fr":`repeat(${Math.min(3,cites.length)},1fr)`,gap:"22px"}}>
-                {cites.map((c,i)=>{
-                  const g = GRAD[i % 3];
-                  return (
-                    <a key={i} href={c.url} target="_blank" rel="noreferrer" style={{display:"block",textDecoration:"none",borderRadius:"8px",overflow:"hidden",background:"#0B0F17"}}>
-                      <div style={{height:"130px",background:"linear-gradient(135deg,"+g[0]+","+g[1]+")",display:"flex",alignItems:"center",justifyContent:"center",position:"relative",overflow:"hidden"}}>
-                        <FileText size={34} style={{color:"rgba(15,23,42,0.18)"}}/>
-                        {/* Real preview image of the actual cited source page; falls back to the gradient on error */}
-                        <img src={`https://image.thum.io/get/width/600/crop/360/${c.url}`} alt="" loading="lazy"
-                          style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover"}}
-                          onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none";}}/>
-                        <span style={{position:"absolute",top:"12px",left:"12px",zIndex:2,fontSize:"10px",fontWeight:700,letterSpacing:"0.05em",textTransform:"uppercase",color:"#fff",background:c.live?"#047857":g[2],padding:"4px 9px",borderRadius:"4px"}}>{c.live?"Live Source":c.jurisdiction}</span>
-                        <span style={{position:"absolute",top:"12px",right:"12px",zIndex:2,fontSize:"10px",fontWeight:700,color:"#fff",background:"rgba(0,0,0,0.5)",padding:"3px 7px",borderRadius:"4px",fontFamily:"JetBrains Mono, monospace"}}>[{c.n}]</span>
-                      </div>
-                      <div style={{padding:"16px 18px 18px"}}>
-                        <h3 style={{fontFamily:serif,fontSize:"16px",fontWeight:700,color:"#EEF1F7",margin:"0 0 8px",lineHeight:1.4}}>{c.instrument}</h3>
-                        <p style={{fontSize:"12px",color:"#9AA3B4",margin:"0 0 12px",lineHeight:1.5,display:"-webkit-box",WebkitLineClamp:3,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{c.snippet}</p>
-                        <span style={{display:"inline-flex",alignItems:"center",gap:"5px",fontSize:"11px",fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:g[2]}}>Open source <ChevronRight size={13}/></span>
-                      </div>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
       {/* ===== FOOTER ===== */}
-      <div style={{borderTop:"1px solid rgba(255,255,255,0.1)",marginTop:"32px"}}>
+      <div style={{borderTop:"1px solid var(--c-ffffff-100-border)",marginTop:"32px"}}>
         <div style={{maxWidth:"706px",margin:"0 auto",padding:"32px 28px 56px",textAlign:"center"}}>
           <div style={{display:"flex",gap:"12px",justifyContent:"center",flexWrap:"wrap"}}>
-            <button onClick={onSimulate} style={{display:"inline-flex",alignItems:"center",gap:"8px",fontSize:"13px",fontWeight:600,color:"#fff",background:"#2563EB",border:"none",borderRadius:"10px",padding:"11px 22px",cursor:"pointer"}}>
+            <button onClick={onSimulate} style={{display:"inline-flex",alignItems:"center",gap:"8px",fontSize:"13px",fontWeight:600,color:"var(--c-ffffff-on)",background:"var(--c-2563eb-bg)",border:"none",borderRadius:"10px",padding:"11px 22px",cursor:"pointer"}}>
               <FlaskConical size={15}/> Run a Simulation
             </button>
-            <button onClick={onBack} style={{display:"inline-flex",alignItems:"center",gap:"8px",fontSize:"13px",fontWeight:600,color:"#60A5FA",background:"#0B0F17",border:"1px solid #2563EB",borderRadius:"10px",padding:"11px 22px",cursor:"pointer"}}>
+            <button onClick={onBack} style={{display:"inline-flex",alignItems:"center",gap:"8px",fontSize:"13px",fontWeight:600,color:"var(--c-60a5fa-text)",background:"var(--c-0b0f17-bg)",border:"1px solid var(--c-2563eb-border)",borderRadius:"10px",padding:"11px 22px",cursor:"pointer"}}>
               <MessageSquare size={15}/> Ask another question
             </button>
           </div>
-          <p style={{fontSize:"11px",color:"#94A3B8",margin:"18px 0 0",lineHeight:1.6}}>
+          <p style={{fontSize:"11px",color:"var(--c-94a3b8-text)",margin:"18px 0 0",lineHeight:1.6}}>
             AILA · Regulatory Intelligence — generated analysis for informational purposes only, not legal advice.
           </p>
         </div>

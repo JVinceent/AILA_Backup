@@ -1,6 +1,7 @@
 import { NODE_PALETTE } from "../constants";
 import { h2r, pillarColor, pillarShort } from "../lib/colors";
 import { flagFor, shortLabelFor } from "../lib/format";
+import { getTheme } from "../lib/theme";
 import type { ApiGraph, ApiGraphNode, Clause, EdgeType, GEdge, GNode, NodeType, ProjNode } from "../types";
 
 export const GRAPH_ACCENT = "#818CF8";  // the single Jigsaw-blue accent
@@ -203,6 +204,15 @@ export const EDGE_COLORS: Record<EdgeType, [string, number, number]> = {
   simulation: ["129,140,248", 0.24, 0.6],
 };
 
+// Light-theme stand-ins for the dark canvas colors (dark values stay inline below).
+const LIGHT = {
+  bg: "#f6f7fb", wash0: "rgba(99,102,241,0.07)", wash1: "rgba(99,102,241,0.03)", wash2: "rgba(246,247,251,0)",
+  grid: "rgba(79,70,229,0.08)", tick: "rgba(79,70,229,0.16)", edge: "79,70,229", edgeAlpha: 1.5,
+  clause: "#94A3B8", clauseHot: "#4F46E5", orb: "#FFFFFF", orbLine: "rgba(15,23,42,0.08)",
+  rim: "rgba(255,255,255,0.85)", ring: "#0F172A", scan: "79,70,229", flag: "#0F172A",
+  labelShadow: "rgba(255,255,255,0.95)", country: "#0F172A", reg: "#334155",
+};
+
 export const NODE_ORDER: Record<NodeType, number> = { clause:0, amendment:1, regulation:2, pillar:3, country:4 };
 
 export interface GraphView {
@@ -242,23 +252,24 @@ export function drawGraph(
   scanId: string|null, scanGlow: number
 ): Record<string, ProjNode> {
   ctx.clearRect(0,0,w,h);
+  const L = getTheme() === "light" ? LIGHT : null;
 
   // ── Pure-black base with a faint indigo depth wash (Jigsaw minimalist) ───────
-  ctx.fillStyle="#000000"; ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=L?L.bg:"#000000"; ctx.fillRect(0,0,w,h);
   const bg=ctx.createRadialGradient(w/2,h*0.42,0,w/2,h*0.42,Math.max(w,h)*0.75);
-  bg.addColorStop(0,"rgba(99,102,241,0.10)");
-  bg.addColorStop(0.55,"rgba(49,46,129,0.05)");
-  bg.addColorStop(1,"rgba(0,0,0,0)");
+  bg.addColorStop(0,L?L.wash0:"rgba(99,102,241,0.10)");
+  bg.addColorStop(0.55,L?L.wash1:"rgba(49,46,129,0.05)");
+  bg.addColorStop(1,L?L.wash2:"rgba(0,0,0,0)");
   ctx.fillStyle=bg; ctx.fillRect(0,0,w,h);
 
   // Sharp low-opacity indigo grid — crisp 1px lines, tiny intersection ticks
   const G=56;
-  ctx.strokeStyle="rgba(129,140,248,0.055)"; ctx.lineWidth=1;
+  ctx.strokeStyle=L?L.grid:"rgba(129,140,248,0.055)"; ctx.lineWidth=1;
   ctx.beginPath();
   for (let x=(w/2)%G; x<w; x+=G) { ctx.moveTo(Math.round(x)+0.5,0); ctx.lineTo(Math.round(x)+0.5,h); }
   for (let y=(h/2)%G; y<h; y+=G) { ctx.moveTo(0,Math.round(y)+0.5); ctx.lineTo(w,Math.round(y)+0.5); }
   ctx.stroke();
-  ctx.fillStyle="rgba(129,140,248,0.1)";
+  ctx.fillStyle=L?L.tick:"rgba(129,140,248,0.1)";
   for (let x=(w/2)%G; x<w; x+=G) for (let y=(h/2)%G; y<h; y+=G) ctx.fillRect(Math.round(x),Math.round(y),1,1);
 
   ctx.globalAlpha = dimmed ? 0.22 : 1;
@@ -269,7 +280,8 @@ export function drawGraph(
     const s=nm.get(e.sourceId),t=nm.get(e.targetId);
     const ps=projected.get(e.sourceId), pt=projected.get(e.targetId);
     if (!s||!t||!ps||!pt) return;
-    const [rgb,alpha,lw]=EDGE_COLORS[e.type];
+    const [rgb0,alpha0,lw]=EDGE_COLORS[e.type];
+    const rgb=L?L.edge:rgb0, alpha=L?Math.min(1,alpha0*L.edgeAlpha):alpha0;
     const depthAlpha = Math.max(0.2, 0.6 + ((ps.z + pt.z) / 2) / 1200);
     ctx.beginPath(); ctx.moveTo(ps.x,ps.y); ctx.lineTo(pt.x,pt.y);
     ctx.strokeStyle=`rgba(${rgb},${(alpha * depthAlpha).toFixed(3)})`; ctx.lineWidth=lw; ctx.stroke();
@@ -304,8 +316,8 @@ export function drawGraph(
     if (n.type==="clause") {
       ctx.save();
       const s=Math.max(1.6,pn.r*0.55);
-      if (isH||isS){ ctx.shadowColor=GRAPH_ACCENT; ctx.shadowBlur=8; solid(pn.x,pn.y,s,"#C7D2FE"); }
-      else solid(pn.x,pn.y,s,"#A5ADC2");
+      if (isH||isS){ ctx.shadowColor=GRAPH_ACCENT; ctx.shadowBlur=8; solid(pn.x,pn.y,s,L?L.clauseHot:"#C7D2FE"); }
+      else solid(pn.x,pn.y,s,L?L.clause:"#A5ADC2");
       ctx.restore();
       return;
     }
@@ -331,9 +343,9 @@ export function drawGraph(
     if (n.id===scanId && scanGlow>0.02) {
       ctx.save();
       ctx.shadowColor=GRAPH_ACCENT; ctx.shadowBlur=24*scanGlow;
-      ctx.strokeStyle=`rgba(129,140,248,${0.85*scanGlow})`; ctx.lineWidth=1.5;
+      ctx.strokeStyle=`rgba(${L?L.scan:"129,140,248"},${0.85*scanGlow})`; ctx.lineWidth=1.5;
       circle(pn.x,pn.y,pn.r+5+scanGlow*22); ctx.stroke();
-      ctx.strokeStyle=`rgba(129,140,248,${0.95*scanGlow})`;
+      ctx.strokeStyle=`rgba(${L?L.scan:"129,140,248"},${0.95*scanGlow})`;
       circle(pn.x,pn.y,pn.r+2); ctx.stroke();
       ctx.restore();
     }
@@ -345,23 +357,23 @@ export function drawGraph(
     if (n.type==="country") {
       // dark glass orb: soft accent aura → dark fill → indigo ring → inner glass hairline
       ctx.shadowColor=h2r(accent, isS||isH?0.9:0.5); ctx.shadowBlur=isS?24:isH?16:11;
-      solid(pn.x,pn.y,pn.r,"#0E1524");
+      solid(pn.x,pn.y,pn.r,L?L.orb:"#0E1524");
       ctx.shadowBlur=0;
       ctx.strokeStyle=h2r(accent,isS?1:0.72); ctx.lineWidth=isS?1.9:1.4;
       circle(pn.x,pn.y,pn.r); ctx.stroke();
-      ctx.strokeStyle="rgba(255,255,255,0.06)"; ctx.lineWidth=1;
+      ctx.strokeStyle=L?L.orbLine:"rgba(255,255,255,0.06)"; ctx.lineWidth=1;
       circle(pn.x,pn.y,pn.r-3); ctx.stroke();
     } else if (n.type==="pillar") {
       ctx.shadowColor=h2r(accent,0.8); ctx.shadowBlur=isS?18:isH?13:8;
       solid(pn.x,pn.y,pn.r,accent);
       ctx.shadowBlur=0;
-      ctx.strokeStyle="rgba(6,9,16,0.55)"; ctx.lineWidth=1;   // dark seat rim on black
+      ctx.strokeStyle=L?L.rim:"rgba(6,9,16,0.55)"; ctx.lineWidth=1;   // dark seat rim on black
       circle(pn.x,pn.y,pn.r); ctx.stroke();
     } else {
       // regulation / other — small pillar-coloured glow-dot, no beady white rim
       ctx.shadowColor=h2r(accent, isS||isH?0.95:0.6); ctx.shadowBlur=isS?15:isH?11:5;
       solid(pn.x,pn.y,pn.r,accent);
-      if (isS||isH){ ctx.shadowBlur=0; ctx.strokeStyle=h2r("#FFFFFF",0.6); ctx.lineWidth=1; circle(pn.x,pn.y,pn.r); ctx.stroke(); }
+      if (isS||isH){ ctx.shadowBlur=0; ctx.strokeStyle=h2r(L?L.ring:"#FFFFFF",0.6); ctx.lineWidth=1; circle(pn.x,pn.y,pn.r); ctx.stroke(); }
     }
     ctx.restore();
 
@@ -370,8 +382,8 @@ export function drawGraph(
       ctx.save();
       ctx.font=`700 ${Math.floor(pn.r*0.7)}px sans-serif`;
       ctx.textAlign="center"; ctx.textBaseline="middle";
-      ctx.fillStyle="#FFFFFF";
-      ctx.shadowColor="rgba(15,23,42,0.35)"; ctx.shadowBlur=2;
+      ctx.fillStyle=L?L.flag:"#FFFFFF";
+      ctx.shadowColor=L?"transparent":"rgba(15,23,42,0.35)"; ctx.shadowBlur=2;
       ctx.fillText(n.flag,pn.x,pn.y+1);
       ctx.restore();
     }
@@ -394,11 +406,11 @@ export function drawGraph(
       ctx.save();
       ctx.font=`${strong?"600 ":"400 "}${fs}px Inter, sans-serif`;
       ctx.textAlign="center"; ctx.textBaseline="top";
-      ctx.shadowColor="rgba(0,0,0,0.95)"; ctx.shadowBlur=8;
+      ctx.shadowColor=L?L.labelShadow:"rgba(0,0,0,0.95)"; ctx.shadowBlur=8;
       ctx.fillStyle=
-        n.type==="country" ? "#FFFFFF"
+        n.type==="country" ? (L?L.country:"#FFFFFF")
         : n.type==="pillar" ? h2r(n.glowColor,1)
-        : h2r("#E2E8F0", isS?1:0.92);
+        : h2r(L?L.reg:"#E2E8F0", isS?1:0.92);
       ctx.fillText(label,pn.x,pn.y+pn.r+6);
       ctx.restore();
     }

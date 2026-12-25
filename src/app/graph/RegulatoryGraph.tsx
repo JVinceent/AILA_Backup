@@ -308,9 +308,9 @@ export function RegulatoryGraph({
       {hover && (
         <div className="absolute z-30 pointer-events-none"
           style={{left:hover.x+14, top:hover.y+14, maxWidth:280}}>
-          <div style={{background:"rgba(8,11,20,0.96)",border:"1px solid rgba(129,140,248,0.32)",borderRadius:"8px",padding:"7px 10px",boxShadow:"0 8px 28px rgba(0,0,0,0.55)"}}>
-            <div style={{color:"#E6EAF2",fontSize:"12px",fontWeight:600,fontFamily:"Inter, sans-serif",lineHeight:1.3}}>{hover.label}</div>
-            <div style={{color:"#818CF8",fontSize:"10px",marginTop:"2px",fontFamily:"IBM Plex Sans, sans-serif",textTransform:"uppercase",letterSpacing:"0.06em"}}>{hover.sub}</div>
+          <div style={{background:"var(--c-080b14-960-bg)",border:"1px solid var(--c-818cf8-320-border)",borderRadius:"8px",padding:"7px 10px",boxShadow:"0 8px 28px var(--c-000000-550-shadow)"}}>
+            <div style={{color:"var(--c-e6eaf2-text)",fontSize:"12px",fontWeight:600,fontFamily:"Inter, sans-serif",lineHeight:1.3}}>{hover.label}</div>
+            <div style={{color:"var(--c-818cf8-text)",fontSize:"10px",marginTop:"2px",fontFamily:"IBM Plex Sans, sans-serif",textTransform:"uppercase",letterSpacing:"0.06em"}}>{hover.sub}</div>
           </div>
         </div>
       )}
@@ -320,19 +320,19 @@ export function RegulatoryGraph({
             {loadState==="loading" && (
               <>
                 <div className="mx-auto mb-4 w-8 h-8 rounded-full border-2 animate-spin"
-                  style={{borderColor:"rgba(15,23,42,0.12)",borderTopColor:"#1E3A5F"}}/>
-                <p className="text-xs tracking-widest uppercase" style={{color:"#64748B",fontFamily:"IBM Plex Sans, sans-serif"}}>
+                  style={{borderColor:"var(--c-0f172a-120-border)",borderTopColor:"var(--c-1e3a5f-border)"}}/>
+                <p className="text-xs tracking-widest uppercase" style={{color:"var(--c-64748b-text)",fontFamily:"IBM Plex Sans, sans-serif"}}>
                   Fetching active regulatory sources…
                 </p>
               </>
             )}
             {loadState==="empty" && (
-              <p className="text-xs tracking-widest uppercase" style={{color:"#94A3B8",fontFamily:"IBM Plex Sans, sans-serif"}}>
+              <p className="text-xs tracking-widest uppercase" style={{color:"var(--c-94a3b8-text)",fontFamily:"IBM Plex Sans, sans-serif"}}>
                 No active sources reachable
               </p>
             )}
             {loadState==="error" && (
-              <p className="text-xs tracking-widest uppercase" style={{color:"#94A3B8",fontFamily:"IBM Plex Sans, sans-serif"}}>
+              <p className="text-xs tracking-widest uppercase" style={{color:"var(--c-94a3b8-text)",fontFamily:"IBM Plex Sans, sans-serif"}}>
                 Backend unavailable — set VITE_AILA_API_BASE_URL
               </p>
             )}

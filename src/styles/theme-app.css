@@ -1,0 +1,33 @@
+/* App-level theme tokens that are not plain colors, plus hand-tuned light values.
+   Loaded after palette.css so the overrides here win. */
+:root {
+  --logo-filter: brightness(0) invert(1);
+  --hover-1: rgba(255,255,255,0.05);
+  --hover-2: rgba(255,255,255,0.10);
+}
+:root[data-theme="light"] {
+  --logo-filter: brightness(0);
+  --hover-1: rgba(15,23,42,0.04);
+  --hover-2: rgba(15,23,42,0.07);
+}
+.hover-surface-1:hover { background: var(--hover-1); }
+.hover-surface-2:hover { background: var(--hover-2); }
+
+/* Shared UI tokens for the revised pages (Document Archive, Consultation) */
+:root {
+  --ui-surface: #0b0f17; --ui-line: rgba(255,255,255,0.07); --ui-line-2: rgba(255,255,255,0.13);
+  --ui-text: #eef1f7; --ui-text-2: #c4ccd9; --ui-muted: #9aa3b4; --ui-faint: #6b7488;
+  --ui-accent: #60a5fa; --ui-accent-solid: #2563eb; --ui-hover: rgba(255,255,255,0.03);
+  --ui-shadow: rgba(0,0,0,0.5); --ui-warn: #fbbf24; --ui-ok: #34d399;
+  --ui-obligation: #60a5fa; --ui-restriction: #f87171; --ui-exception: #fbbf24;
+  --ui-penalty: #fb923c; --ui-right: #34d399; --ui-definition: #94a3b8;
+}
+:root[data-theme="light"] {
+  --ui-surface: #ffffff; --ui-line: rgba(15,23,42,0.08); --ui-line-2: rgba(15,23,42,0.16);
+  --ui-text: #0f172a; --ui-text-2: #334155; --ui-muted: #5b6577; --ui-faint: #8a93a6;
+  --ui-accent: #1d4ed8; --ui-accent-solid: #1d4ed8; --ui-hover: rgba(15,23,42,0.025);
+  --ui-shadow: rgba(15,23,42,0.14); --ui-warn: #b45309; --ui-ok: #047857;
+  --ui-obligation: #1d4ed8; --ui-restriction: #b91c1c; --ui-exception: #b45309;
+  --ui-penalty: #c2410c; --ui-right: #047857; --ui-definition: #475569;
+}
+.ui-hover:hover, .ui-row:hover { background: var(--ui-hover); }

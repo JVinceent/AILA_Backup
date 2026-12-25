@@ -118,6 +118,7 @@ export const NODE_PALETTE = {
 export const VERDICT_STYLE: Record<SimVerdict,{label:string;color:string;bg:string}> = {
   permitted:   { label:"Permitted",   color:"#34D399", bg:"rgba(4,120,87,0.1)" },
   conditional: { label:"Conditional", color:"#FBBF24", bg:"rgba(180,83,9,0.1)" },
+  review:      { label:"Needs review", color:"#94A3B8", bg:"rgba(100,116,139,0.12)" },
   restricted:  { label:"Restricted",  color:"#F87171", bg:"rgba(185,28,28,0.1)" },
 };
 

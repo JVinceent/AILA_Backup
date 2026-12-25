@@ -62,7 +62,7 @@ export type TransferRule = {
   citations: Array<{instrument: string; section: string; note?: string}>;
 };
 
-export type SimVerdict = "permitted"|"conditional"|"restricted";
+export type SimVerdict = "permitted"|"conditional"|"review"|"restricted";
 
 export type SimJur = { jurisdiction:string; flag:string; verdict:SimVerdict; score:number; friction:string; obligations:string[]; risks:string[]; instruments:Array<{instrument:string;url:string;pillar?:string}> };
 
