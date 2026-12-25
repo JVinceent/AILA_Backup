@@ -15,13 +15,14 @@ export interface SimScenario {
   explain?: boolean;              // ask Gemini for a narrative summary
 }
 
-export type Verdict = "permitted" | "conditional" | "restricted";
+// "review": the dataset cannot settle it, so no verdict or score is claimed
+export type Verdict = "permitted" | "conditional" | "review" | "restricted";
 
 export interface JurisdictionResult {
   jurisdiction: string;
   flag: string;
   verdict: Verdict;
-  score: number;        // 0-100 readiness (higher = lower friction/risk)
+  score: number;        // 0-100 readiness (higher = lower friction/risk); 0 when not scored
   friction: "Low" | "Medium" | "High";
   obligations: string[];
   risks: string[];
@@ -49,7 +50,7 @@ const FOCUS: Record<string, { weight: number; obligation: string; localizing?: b
   "Conditional flow regimes": { weight: 2, obligation: "Transfer only via an approved mechanism (consent, adequacy, or contractual safeguards)", conditional: true },
   "Not in agreement with binding commitments on data transfer": { weight: 2, obligation: "No binding treaty guarantee — rely on domestic transfer rules", conditional: true },
   "Requirements to allow government access to personal data": { weight: 2, obligation: "Provide lawful-access mechanisms for competent authorities" },
-  "Data Protection Impact Assessment or Data Protection Officer requirements": { weight: 1, obligation: "Conduct a DPIA and appoint a Data Protection Officer" },
+  "Data Protection Impact Assessment or Data Protection Officer requirements": { weight: 1, obligation: "Check whether you must appoint a Data Protection Officer or run an impact assessment" },
   "Minimum period of data retention requirements": { weight: 1, obligation: "Retain records for the statutory minimum period" },
   "Lack of comprehensive legal framework for data protection": { weight: 1, obligation: "Apply heightened internal safeguards — statutory protection is limited" },
   "Lack of dedicated legal framework for cybersecurity": { weight: 1, obligation: "Adopt voluntary security baselines — no dedicated cyber statute" },
@@ -61,8 +62,31 @@ const isOffshore = (region?: string) =>
 const isSensitive = (cats?: string[]) =>
   (cats ?? []).some((c) => /health|sensitive|biometric|genetic/i.test(c));
 
+// Instruments that only bind some businesses, recognised by name. Anything not
+// listed here is treated as a general law that applies to everyone.
+const SECTOR_RULES: Array<{ name: RegExp; business?: RegExp; data?: RegExp }> = [
+  { name: /banking|financial institution|payment services|digital payments/i, business: /bank|fintech|financ|payment|wallet|lend|insur/i },
+  { name: /telecommunications|communications and multimedia|\bMCMC\b|IP telephony/i, business: /telecom|telco|internet (service )?provider|\bisp\b|telephony|voip|broadband|mobile operator/i },
+  { name: /health records/i, business: /health|clinic|hospital|medical|patient|pharma/i, data: /health/i },
+  { name: /employment act/i, data: /employment/i },
+  { name: /children/i, data: /children/i },
+  { name: /income tax|services tax|companies act/i, business: /bank|fintech|financ|accounting|bookkeep|payroll|tax/i, data: /financial/i },
+];
+
+/** null = does not apply to this business; otherwise whether it is a sector rule or a general one. */
+function ruleFit(instrument: string, s: SimScenario): "sector" | "general" | null {
+  const rule = SECTOR_RULES.find((r) => r.name.test(instrument));
+  if (!rule) return "general";
+  const fits = !!rule.business?.test(s.businessType ?? "")
+    || !!(rule.data && (s.dataCategories ?? []).some((c) => rule.data!.test(c)));
+  return fits ? "sector" : null;
+}
+
 function assessJurisdiction(jur: string, s: SimScenario): JurisdictionResult {
-  const rows = loadPolicies().filter((p) => norm(p.jurisdiction) === norm(jur));
+  const all = loadPolicies().filter((p) => norm(p.jurisdiction) === norm(jur));
+  const rows = all.filter((p) => ruleFit(p.instrument, s));
+  // focuses that a law written for this kind of business actually carries
+  const sectorFocuses = new Set(rows.filter((r) => ruleFit(r.instrument, s) === "sector").map((r) => r.policyFocus));
   const focuses = [...new Set(rows.map((r) => r.policyFocus).filter((f): f is string => !!f))];
 
   const offshore = isOffshore(s.storageRegion);
@@ -72,6 +96,7 @@ function assessJurisdiction(jur: string, s: SimScenario): JurisdictionResult {
   let friction = 0;
   let hasLocalizing = false;
   let hasConditional = false;
+  let firm = false; // a localising rule written for this business, not just a general tag
   const obligations: string[] = [];
   for (const f of focuses) {
     const meta = FOCUS[f];
@@ -80,8 +105,9 @@ function assessJurisdiction(jur: string, s: SimScenario): JurisdictionResult {
     if ((meta.localizing || meta.conditional) && !s.crossBorderTransfer && !offshore) continue;
     friction += meta.weight;
     if (meta.localizing) hasLocalizing = true;
+    if (meta.localizing && sectorFocuses.has(f)) firm = true;
     if (meta.conditional) hasConditional = true;
-    obligations.push(meta.obligation);
+    obligations.push(meta.localizing && !sectorFocuses.has(f) ? `Check whether this applies: ${meta.obligation}` : meta.obligation);
   }
 
   // risk multipliers and control mitigations
@@ -91,7 +117,8 @@ function assessJurisdiction(jur: string, s: SimScenario): JurisdictionResult {
 
   // verdict
   let verdict: Verdict;
-  if (hasLocalizing && (s.crossBorderTransfer || offshore) && !c.localCopy) verdict = "restricted";
+  if (!focuses.some((f) => FOCUS[f])) verdict = "review"; // nothing on file is not the same as allowed
+  else if (hasLocalizing && (s.crossBorderTransfer || offshore) && !c.localCopy) verdict = firm ? "restricted" : "review";
   else if (hasLocalizing || hasConditional) verdict = "conditional";
   else verdict = "permitted";
   // controls can soften a restriction
@@ -99,12 +126,16 @@ function assessJurisdiction(jur: string, s: SimScenario): JurisdictionResult {
 
   const risks: string[] = [];
   if (sensitive) risks.push("Sensitive/health data attracts stricter scrutiny and higher penalties");
-  if (offshore && hasLocalizing) risks.push(`Offshore storage (${s.storageRegion}) conflicts with local residency rules`);
+  if (verdict === "review") {
+    risks.push(focuses.some((f) => FOCUS[f])
+      ? "A general law here is tagged as limiting offshore storage. AILA cannot confirm that it covers your business"
+      : "AILA has not classified the rules for this jurisdiction yet, so it cannot rate it");
+  } else if (offshore && hasLocalizing && !c.localCopy) risks.push(`Offshore storage (${s.storageRegion}) conflicts with local residency rules`);
   if (s.crossBorderTransfer && hasConditional && !c.consent) risks.push("Cross-border transfer without a documented lawful basis");
   if (!c.dpa && (s.crossBorderTransfer || offshore)) risks.push("No Data Processing Agreement with the offshore processor");
   if (!c.encryption && sensitive) risks.push("Sensitive data not marked encrypted at rest/in transit");
 
-  const score = Math.max(8, Math.min(100, Math.round(100 - risk * 6)));
+  const score = verdict === "review" ? 0 : Math.max(8, Math.min(100, Math.round(100 - risk * 6)));
   const frictionBand: JurisdictionResult["friction"] = score >= 75 ? "Low" : score >= 50 ? "Medium" : "High";
 
   // a few real instruments backing this jurisdiction
@@ -120,7 +151,7 @@ function assessJurisdiction(jur: string, s: SimScenario): JurisdictionResult {
   };
 }
 
-const VERDICT_RANK: Record<Verdict, number> = { permitted: 0, conditional: 1, restricted: 2 };
+const VERDICT_RANK: Record<Verdict, number> = { permitted: 0, conditional: 1, review: 2, restricted: 3 };
 
 export async function runSimulation(scenario: SimScenario): Promise<SimulationResult> {
   const jurisdictions = (scenario.targetJurisdictions ?? []).map((j) => assessJurisdiction(j, scenario));
@@ -129,14 +160,18 @@ export async function runSimulation(scenario: SimScenario): Promise<SimulationRe
     (acc, j) => (VERDICT_RANK[j.verdict] > VERDICT_RANK[acc] ? j.verdict : acc),
     "permitted",
   );
-  const avg = jurisdictions.length
-    ? Math.round(jurisdictions.reduce((a, j) => a + j.score, 0) / jurisdictions.length)
+  // no overall score while any part of the answer is unknown
+  const avg = jurisdictions.length && worst !== "review"
+    ? Math.round(jurisdictions.filter((j) => j.verdict !== "review").reduce((a, j, _, all) => a + j.score / all.length, 0))
     : 0;
 
   const restricted = jurisdictions.filter((j) => j.verdict === "restricted").map((j) => j.jurisdiction);
   const conditional = jurisdictions.filter((j) => j.verdict === "conditional").map((j) => j.jurisdiction);
+  const review = jurisdictions.filter((j) => j.verdict === "review").map((j) => j.jurisdiction);
   const summary =
-    worst === "restricted"
+    worst === "review"
+      ? `Needs review in ${review.join(", ")}: AILA cannot confirm from its data how the local rules apply.`
+      : worst === "restricted"
       ? `Restricted in ${restricted.join(", ")} — local residency/processing rules conflict with this setup.`
       : worst === "conditional"
         ? `Permitted with conditions across ${conditional.join(", ") || "target markets"} — safeguards required before transfer.`
@@ -162,9 +197,9 @@ async function narrate(r: SimulationResult): Promise<string | undefined> {
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const s = r.scenario;
   const facts = r.jurisdictions
-    .map((j) => `${j.jurisdiction}: ${j.verdict} (score ${j.score}); obligations: ${j.obligations.join("; ") || "none"}`)
+    .map((j) => `${j.jurisdiction}: ${j.verdict === "review" ? "needs review (unconfirmed, not scored)" : `${j.verdict} (score ${j.score})`}; obligations: ${j.obligations.join("; ") || "none"}`)
     .join("\n");
-  const prompt = `You are a regulatory compliance analyst. In 3-4 sentences, summarise this cross-border data scenario for a business reader. Be concrete and neutral; do not invent rules beyond the facts.
+  const prompt = `You are a regulatory compliance analyst. In 3-4 sentences, summarise this cross-border data scenario for a business reader. Be concrete and neutral; do not invent rules beyond the facts. Where an outcome is "needs review", say it must be checked and do not call it banned, restricted or allowed. Treat "Check whether this applies" items as unconfirmed.
 
 Business: ${s.businessType || "unspecified"}
 Data: ${(s.dataCategories || []).join(", ") || "unspecified"}
