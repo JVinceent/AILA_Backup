@@ -333,7 +333,7 @@ app.post("/zone1", async (req, res) => {
 /** GET /clauses — query extracted clauses (?jurisdiction= ?type= ?sourceId=). */
 app.get("/clauses", async (req, res) => {
   const q = (k: string) => req.query[k] as string | undefined;
-  res.json(await loadClauses({ jurisdiction: q("jurisdiction"), type: q("type"), sourceId: q("sourceId"), limit: 500 }));
+  res.json(await loadClauses({ jurisdiction: q("jurisdiction"), type: q("type"), sourceId: q("sourceId"), limit: 6000 }));
 });
 
 /** GET /export/clauses.csv — extracted clauses in the compulsory-field CSV structure. */
